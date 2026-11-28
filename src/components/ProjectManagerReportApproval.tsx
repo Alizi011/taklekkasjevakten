@@ -42,6 +42,16 @@ export default function ProjectManagerReportApproval({
   const [previewOpened, setPreviewOpened] = useState(false);
   const [confirmedCheck, setConfirmedCheck] = useState(false);
   const [comment, setComment] = useState("");
+  const [proposalText, setProposalText] = useState("");
+  const [proposalMode, setProposalMode] = useState(false);
+  const [originalText, setOriginalText] = useState("");
+  const [reviewPhotos, setReviewPhotos] = useState<{id:number; photo_url:string; caption_text?:string; work_completion_item_id?:number}[]>([]);
+  const [excludedPhotos, setExcludedPhotos] = useState<number[]>([]);
+  const [proposalFiles, setProposalFiles] = useState<File[]>([]);
+  const [proposalUrls, setProposalUrls] = useState<string[]>([]);
+  const [evidenceError, setEvidenceError] = useState("");
+  const [evidenceReady, setEvidenceReady] = useState(false);
+  useEffect(()=>{const urls=proposalFiles.map(f=>URL.createObjectURL(f));setProposalUrls(urls);return ()=>urls.forEach(u=>URL.revokeObjectURL(u));},[proposalFiles]);
   const [refresh, setRefresh] = useState(0);
   const session = typeof window !== "undefined" ? window.localStorage.getItem(SESSION_KEY) : null;
   const canAct = !previewMode && Boolean(session);
@@ -82,6 +92,15 @@ export default function ProjectManagerReportApproval({
 
   useEffect(() => { setReaderOpen(false); setPreviewOpened(false); setConfirmedCheck(false); setComment(""); setMessage(""); }, [inquiryId, reportType]);
 
+  useEffect(()=>{
+    if(reportType!=="rapport2" || !report?.report_id) return;
+    const controller=new AbortController();
+    setEvidenceReady(false);setEvidenceError("");setProposalMode(false);setProposalFiles([]);setExcludedPhotos([]);
+    void fetch(apiUrl("/project_manager_report2_proposals.php"),{method:"POST",credentials:"include",cache:"no-store",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"status",inquiry_id:inquiryId,report_id:report.report_id,session_token:canAct?session:undefined})})
+      .then(async res=>{const data=await res.json();if(!res.ok||!data.success)throw Error(data.message||"Kunne ikke hente rapportgrunnlaget.");if(!controller.signal.aborted){setOriginalText(data.report_text||"");setProposalText(data.report_text||"");setReviewPhotos(data.photos||[]);setEvidenceReady(true);}})
+      .catch(e=>{if(!controller.signal.aborted)setEvidenceError(e instanceof Error?e.message:"Kunne ikke hente rapportgrunnlaget.");});
+    return ()=>controller.abort();
+  },[inquiryId,reportType,report?.report_id,canAct,session]);
   const refreshStatus = () => setRefresh((value) => value + 1);
   const contentValid = report?.content_unchanged !== false;
   const awaiting = report?.state === "awaiting_pm";
@@ -144,6 +163,19 @@ export default function ProjectManagerReportApproval({
     }
   };
 
+  const sendProposal = async () => {
+    if(!canAct || busy || !report?.review_confirmed || !contentValid || !evidenceReady || !report.report_id) return;
+    if(!comment.trim() && proposalText===originalText && !excludedPhotos.length && !proposalFiles.length){setError("Skriv eller velg minst én endring.");return;}
+    setBusy(true);setError("");setMessage("");
+    try{
+      const body=new FormData();body.append("action","submit");body.append("session_token",session||"");body.append("inquiry_id",String(inquiryId));body.append("report_id",String(report.report_id));body.append("proposed_text",proposalText);body.append("comment",comment);body.append("excluded_photo_ids",JSON.stringify(excludedPhotos));
+      proposalFiles.forEach(f=>body.append("photos[]",f));
+      const res=await fetch(apiUrl("/project_manager_report2_proposals.php"),{method:"POST",body,credentials:"include"});
+      const data=await res.json();if(!res.ok||!data.success)throw Error(data.message||"Kunne ikke lagre endringsforslaget.");
+      await callWorkflow("pm_return",{comment:"Endringsforslag #"+data.proposal_id+": "+(comment.trim()||"Se foreslått rapporttekst og bildedokumentasjon.")});
+      setProposalFiles([]);setProposalMode(false);setMessage("Endringsforslaget er sendt til administrator.");refreshStatus();onUpdated?.();
+    }catch(e){setError(e instanceof Error?e.message:"Innsending feilet.");}finally{setBusy(false);}
+  };
   if (!previewMode && !session) return null;
   if (loading) return <div className="flex items-center gap-2 rounded-2xl border border-orange-500/25 bg-[#281a13] p-5 text-sm text-slate-200"><Loader2 className="h-4 w-4 animate-spin" /> Henter faglig godkjenning …</div>;
   if (!report && error) return <div role="alert" className="rounded-2xl border border-red-500/35 bg-red-500/10 p-5 text-sm text-red-200">{error}<button type="button" onClick={refreshStatus} className="ml-3 underline">Prøv igjen</button></div>;
@@ -166,6 +198,21 @@ export default function ProjectManagerReportApproval({
         <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-orange-300" /><span className="text-sm font-bold">Rapport #{report.report_id ?? "–"} · låst PDF</span></div>
         <button type="button" onClick={() => void openReader()} disabled={!pdfUrl || busy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#ff951a] px-4 py-2.5 text-sm font-black text-slate-950 hover:bg-orange-400 disabled:opacity-40"><Eye className="h-4 w-4" /> Les rapporten</button>
       </div>
+      {reportType==="rapport2" && <>
+        {evidenceError && <p role="alert" className="text-sm text-red-200">{evidenceError}</p>}
+        {evidenceReady && <div className="grid gap-4 lg:grid-cols-2">
+          <section className="space-y-3 rounded-xl border border-orange-500/20 p-4"><h3 className="font-bold">Rapporttekst</h3>
+            <textarea rows={16} value={proposalMode?proposalText:originalText} readOnly={!proposalMode||!awaiting||busy} onChange={e=>setProposalText(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-[#160f0d] p-3 text-sm"/>
+            {awaiting && <button type="button" disabled={busy} onClick={()=>setProposalMode(true)} className="rounded-lg border border-orange-400/40 px-4 py-2 text-sm">Foreslå endringer</button>}
+          </section>
+          <section className="space-y-3 rounded-xl border border-orange-500/20 p-4"><h3 className="font-bold">Gjeldende PDF</h3>{pdfUrl && <iframe title="Rapport 2" src={pdfUrl} className="h-[480px] w-full rounded-lg bg-white"/>}</section>
+        </div>}
+        {evidenceReady && <details className="rounded-xl border border-orange-500/20 p-4"><summary className="cursor-pointer font-bold">Bildedokumentasjon · {reviewPhotos.length} bilder</summary>
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">{reviewPhotos.map(p=><div key={p.id} className="rounded-lg border border-slate-700 p-2"><a href={apiAssetUrl(p.photo_url)} target="_blank" rel="noreferrer"><img src={apiAssetUrl(p.photo_url)} className="h-28 w-full object-contain" alt={p.caption_text||"Bilde "+p.id}/></a><p className="text-xs">Bilde #{p.id}</p>{awaiting&&<label className="mt-2 flex gap-2 text-xs"><input type="checkbox" disabled={busy} checked={excludedPhotos.includes(p.id)} onChange={e=>{setProposalMode(true);setExcludedPhotos(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id));}}/>Foreslå utelatt</label>}</div>)}</div>
+          {awaiting && <><label className="mt-4 inline-block cursor-pointer rounded-lg border border-orange-400/40 p-3 text-sm">Legg til bilder<input type="file" accept="image/*" multiple disabled={busy} className="hidden" onChange={e=>{setProposalMode(true);setProposalFiles(old=>[...old,...Array.from(e.target.files||[])]);e.target.value="";}}/></label>
+          <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">{proposalFiles.map((f,i)=><div key={i}><img src={proposalUrls[i]} alt={f.name} className="h-24 w-full object-contain"/><p className="break-all text-xs">{f.name}</p><button type="button" disabled={busy} onClick={()=>setProposalFiles(old=>old.filter((_,n)=>n!==i))} className="text-xs text-red-300">Fjern</button></div>)}</div></>}
+        </details>}
+      </>}
       {awaiting && canAct && contentValid && (
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-sm text-slate-200"><ShieldCheck className="h-4 w-4 text-emerald-300" /> {report.review_confirmed ? "Gjennomgang bekreftet" : report.review_opened ? "Rapport åpnet – bekreft gjennomgangen" : "Trinn 1: Åpne rapporten"}</div>
@@ -180,9 +227,10 @@ export default function ProjectManagerReportApproval({
           )}
           <div className="space-y-3 border-t border-orange-900/45 pt-4">
             <textarea rows={3} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Kommentar om hva som må korrigeres (påkrevd ved retur)" className="w-full resize-y rounded-xl border border-orange-900/50 bg-[#160f0d] p-3 text-sm text-white placeholder:text-slate-400" />
+            {reportType==="rapport2" && proposalMode && <button type="button" disabled={busy} onClick={()=>{setProposalMode(false);setProposalText(originalText);setExcludedPhotos([]);setProposalFiles([]);}} className="text-xs underline">Forkast endringsforslag</button>}
             <div className="flex flex-wrap gap-3">
-              <button type="button" disabled={busy || !report.review_confirmed} onClick={() => void decide("pm_approve")} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white disabled:opacity-40"><CheckCircle2 className="h-4 w-4" /> Godkjenn faglig</button>
-              <button type="button" disabled={busy || !report.review_confirmed || !comment.trim()} onClick={() => void decide("pm_return")} className="inline-flex items-center gap-2 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-2.5 text-sm font-black text-red-200 disabled:opacity-40"><RotateCcw className="h-4 w-4" /> Returner med kommentar</button>
+              <button type="button" disabled={busy || !report.review_confirmed || (reportType==="rapport2" && (proposalMode || !evidenceReady))} onClick={() => void decide("pm_approve")} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white disabled:opacity-40"><CheckCircle2 className="h-4 w-4" /> Godkjenn faglig</button>
+              <button type="button" disabled={busy || !report.review_confirmed || (reportType==="rapport2" ? !evidenceReady || (!comment.trim() && proposalText===originalText && !excludedPhotos.length && !proposalFiles.length) : !comment.trim())} onClick={() => void (reportType==="rapport2"?sendProposal():decide("pm_return"))} className="inline-flex items-center gap-2 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-2.5 text-sm font-black text-red-200 disabled:opacity-40"><RotateCcw className="h-4 w-4" /> {reportType==="rapport2"?"Send endringsforslag":"Returner med kommentar"}</button>
             </div>
           </div>
         </div>
