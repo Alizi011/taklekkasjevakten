@@ -6368,15 +6368,7 @@ if (from < earliestDate) {
                         <Mail className="h-4 w-4" aria-hidden="true" /><span>{unreadMessageCount}</span>
                       </button>
                     </div>
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
-                      <input
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Søk kunde, adresse eller ID..."
-                        className="w-full rounded-xl border border-slate-800 bg-[#291915] py-3 pl-9 pr-3 text-xs outline-none transition focus:border-orange-400/70 sm:w-[260px]"
-                      />
-                    </div>
+
 
                     <button
                       type="button"
@@ -6738,8 +6730,18 @@ if (from < earliestDate) {
                                   <Clock3 className="h-4 w-4" /> Siste aktivitet
                                 </button>
                               </div>
+                    <div className="relative min-w-[160px] flex-1 sm:max-w-[320px]">
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
+                      <input
+                        aria-label="Søk i oppdrag"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Søk kunde, adresse eller ID..."
+                        className="w-full rounded-xl border border-slate-800 bg-[#291915] py-3 pl-9 pr-3 text-xs outline-none transition focus:border-orange-400/70 "
+                      />
+                    </div>
                               <button type="button" onClick={() => setOverviewStatusFilter(null)}
-                                className="text-[13px] font-bold text-[#e1a7b6] hover:text-white">Se alle saker →</button>
+                                className="shrink-0 text-[13px] font-bold text-[#e1a7b6] hover:text-white">Se alle saker →</button>
                             </div>
                             <div className="px-5 py-3 text-[13px] text-slate-300">
                               {overviewBottomTab === "active" ? "Åpne en sak for kontroll, rapport og oppfølging." : "Nyeste registrerte hendelser for planlagte oppdrag."}
