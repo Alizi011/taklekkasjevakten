@@ -6452,7 +6452,8 @@ if (from < earliestDate) {
                           </div>
                           <div className="space-y-2">
                             {approvalQueue.map((inquiry) => (
-                              <div key={String(inquiry.id)} className="flex flex-col gap-3 rounded-xl border border-amber-500/20 bg-slate-950/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+                              <div key={String(inquiry.id)} className={`relative isolate flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${onBackToAdmin ? "border-amber-500/20 bg-slate-950/40" : "border-red-500/60 bg-red-950/40"}`}>
+                                {!onBackToAdmin && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />}
                                 <div>
                                   <p className="text-xs font-black text-white">Oppdrag #{inquiry.id} – {customerName(inquiry)}</p>
                                   <p className="mt-1 text-[13px] text-amber-200">{(() => { const id = String(normalizeInquiryId(inquiry.id)); const pending = [approvalStates[id] === "awaiting_pm" ? "Rapport 1" : "", report2ApprovalStates[id] === "awaiting_pm" ? "Rapport 2" : ""].filter(Boolean).join(" og "); return onBackToAdmin ? `${pending} venter på prosjektansvarliges faglige kontroll.` : `${pending} er sendt fra administrator. Faglig godkjenning kreves.`; })()}</p>
@@ -6585,15 +6586,16 @@ if (from < earliestDate) {
                             </div>
                             <div role="tabpanel" hidden={overviewTopTab !== "actions"}>
                               <p className="px-5 pt-4 text-[13px] text-slate-300">Oppgaver prosjektleder bør ta tak i nå.</p>
-<div className="divide-y divide-slate-800/80">
+<div className="space-y-3 p-4 sm:p-5">
                                 {unansweredCustomerMessages.map((pending) => {
                                   const inquiry = inquiries.find(
                                     (item) => normalizeInquiryId(item.id) === pending.inquiryId
                                   );
                                   if (!inquiry) return null;
                                   return (
-                                    <article key={`customer-reply-${pending.inquiryId}-${pending.threadId}`} className="px-5 py-5">
-                                      <p className="text-xs font-black uppercase tracking-wider text-orange-300">
+                                    <article key={`customer-reply-${pending.inquiryId}-${pending.threadId}`} className="relative isolate rounded-xl border border-red-500/60 bg-red-950/40 p-4 sm:p-5">
+                                      <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />
+                                      <p className="text-xs font-black uppercase tracking-wider text-red-300">
                                         Sak #{pending.inquiryId} · Samtale #{pending.threadId} krever svar
                                       </p>
                                       <p className="mt-1 text-sm font-black text-white">{customerName(inquiry)}</p>
@@ -6606,7 +6608,7 @@ if (from < earliestDate) {
                                         onClick={() => {
                                           setView("meldinger");
                                         }}
-                                        className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#ff951a] px-4 py-2.5 text-xs font-black text-slate-950 hover:bg-orange-400"
+                                        className="mt-3 inline-flex items-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 text-xs font-black text-white hover:bg-red-600"
                                       >
                                         Åpne kundemeldinger <ArrowUpRight className="h-3.5 w-3.5" />
                                       </button>
@@ -6623,11 +6625,12 @@ if (from < earliestDate) {
                                   return (
                                     <article
                                       key={task.id}
-                                      className="px-5 py-5"
+                                      className={`relative isolate rounded-xl border p-4 sm:p-5 ${task.on_hold === true ? "border-amber-500/40 bg-amber-950/20" : "border-red-500/60 bg-red-950/40"}`}
                                     >
+                                      {task.on_hold !== true && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />}
                                       <div className="flex items-start gap-4">
                                         <div
-                                          className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl border ${tone.iconClass}`}
+                                          className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl border ${task.on_hold === true ? tone.iconClass : "border-red-500/40 bg-red-500/10 text-red-300"}`}
                                         >
                                           <ActionIcon className="h-5 w-5" />
                                         </div>
@@ -6647,7 +6650,7 @@ if (from < earliestDate) {
                                             </div>
 
                                             <span
-                                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-black ${tone.badgeClass}`}
+                                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-black ${task.on_hold === true ? tone.badgeClass : "border-red-500/40 bg-red-500/10 text-red-200"}`}
                                             >
                                               {tone.badge}
                                             </span>
@@ -6658,7 +6661,7 @@ if (from < earliestDate) {
     På vent – videre arbeid avventer administratorens gjenopptakelse.
   </div>
 )}
-<div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/35 px-4 py-3">
+<div className={`mt-4 rounded-xl border bg-slate-950/35 px-4 py-3 ${task.on_hold === true ? "border-slate-800" : "border-red-500/25"}`}>
                                             <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
                                               Neste handling
                                             </p>
@@ -6718,7 +6721,7 @@ if (from < earliestDate) {
                                                     openInquiry(inquiry);
                                                   }
                                                }}
-                                              disabled={task.on_hold === true} className="inline-flex items-center gap-2 rounded-xl bg-[#ff951a] px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-40"
+                                              disabled={task.on_hold === true} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black transition disabled:cursor-not-allowed disabled:opacity-40 ${task.on_hold === true ? "bg-amber-500 text-slate-950" : "bg-red-700 text-white hover:bg-red-600"}`}
                                             >
                                               {task.on_hold === true ? "Oppdrag på vent" : nextAction}
                                               <ArrowUpRight className="h-3.5 w-3.5" />
