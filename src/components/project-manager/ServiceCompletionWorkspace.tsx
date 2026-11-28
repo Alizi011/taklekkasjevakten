@@ -191,6 +191,8 @@ export default function ServiceCompletionWorkspace({
   const [pendingImage, setPendingImage] = useState<{
     itemIndex: number;
     files: File[];
+    source: "camera" | "gallery" | "project";
+    sourcePhotoId?: number;
   } | null>(null);
   const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
   useEffect(() => {
@@ -644,12 +646,21 @@ export default function ServiceCompletionWorkspace({
       const blob = await response.blob();
       if (!blob.type.startsWith("image/")) throw new Error("Prosjektfilen er ikke et bilde.");
       const extension = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : blob.type === "image/heic" ? "heic" : "jpg";
-      setPendingImage({itemIndex:index,files:[new File([blob], "prosjektbilde-"+doc.id+"."+extension,{type:blob.type})]});
+      setPendingImage({itemIndex:index,files:[new File([blob], "prosjektbilde-"+doc.id+"."+extension,{type:blob.type})],source:"project",sourcePhotoId:doc.id});
       setProjectPicker(null); setPhotoMenu(null);
     } catch (e) { setError(e instanceof Error ? e.message : "Kunne ikke hente prosjektbildet."); }
     finally { setUploadingKey(null); }
   };
 
+  const verifyUploadedDocument = (data: any, itemId: number, phase: number, kind: "photo" | "audio"): WorkDocumentation => {
+    const row = data.photo;
+    if (!row || !(Number(row.id)>0) || Number(row.inquiry_id)!==Number(inquiryId) ||
+        Number(row.work_completion_item_id)!==itemId || Number(row.documentation_phase)!==phase ||
+        !(kind==="photo"?row.photo_url:row.audio_url)) {
+      throw new Error("Serveren bekreftet ikke riktig dokumentasjonskobling. Kontroller lagrede filer før nytt forsøk.");
+    }
+    return row;
+  };
   const uploadForItem = async (
     item: WorkItem,
     itemIndex: number,
@@ -672,6 +683,8 @@ export default function ServiceCompletionWorkspace({
       formData.append("work_completion_item_id", String(itemId));
       formData.append("documentation_phase", String(phase));
       formData.append(kind, file);
+      formData.append("session_token", window.localStorage.getItem("taklekkasjevakten_project_manager_session") || "");
+      formData.append("upload_source", kind==="audio"?"audio":"unknown");
 
       const res = await fetch(apiUrl("/photos.php"), {
         method: "POST",
@@ -683,6 +696,8 @@ export default function ServiceCompletionWorkspace({
         throw new Error(data.message || "Kunne ikke laste opp dokumentasjon.");
       }
 
+      const saved = verifyUploadedDocument(data,itemId,phase,kind);
+      setDocumentation(old=>[...old.filter(doc=>Number(doc.id)!==Number(saved.id)),saved]);
       if (kind === "audio") setPendingAudio(null);
       setMessage(
         phase === 2
@@ -707,11 +722,13 @@ export default function ServiceCompletionWorkspace({
 
   const uploadImagesForItem = async (item: WorkItem, itemIndex: number, phase: 2 | 3, files: File[]) => {
     if (readOnly || saving || uploadingKey || !files.length || pendingImage?.itemIndex !== itemIndex) return;
+    const selection = pendingImage;
     onChanged?.();
     setUploadingKey(`${item.id || `new-${itemIndex}`}-${phase}-photos`);
     setMessage("");
     setError("");
     const failed: File[] = [];
+    const failures: string[] = [];
     let uploaded = 0;
     try {
       const itemId = await ensureItemId(item, itemIndex);
@@ -724,12 +741,18 @@ export default function ServiceCompletionWorkspace({
           formData.append("work_completion_item_id", String(itemId));
           formData.append("documentation_phase", String(phase));
           formData.append("photo", file);
+          formData.append("session_token", window.localStorage.getItem("taklekkasjevakten_project_manager_session") || "");
+          formData.append("upload_source", selection.source);
+          if (selection.sourcePhotoId) formData.append("source_photo_id", String(selection.sourcePhotoId));
           const res = await fetch(apiUrl("/photos.php"), { method: "POST", body: formData });
           const data = await res.json();
           if (!res.ok || !data.success) throw new Error(data.message || "Opplasting feilet.");
+          const saved = verifyUploadedDocument(data,itemId,phase,"photo");
+          setDocumentation(old=>[...old.filter(doc=>Number(doc.id)!==Number(saved.id)),saved]);
           uploaded++;
-        } catch {
+        } catch (err) {
           failed.push(file);
+          failures.push(file.name+": "+(err instanceof Error?err.message:"Opplasting feilet."));
         }
       }
       if (uploaded) {
@@ -743,8 +766,8 @@ export default function ServiceCompletionWorkspace({
         }
         setMessage(`${uploaded} av ${files.length} bilder lastet opp.`);
       }
-      setPendingImage(failed.length ? { itemIndex, files: failed } : null);
-      if (failed.length) setError(`${failed.length} bilder kunne ikke lastes opp. De er fortsatt valgt. Kontroller bildelisten før nytt forsøk.`);
+      setPendingImage(failed.length ? { ...selection, files: failed } : null);
+      if (failed.length) setError(`${failed.length} bilder kunne ikke bekreftes. Kontroller bildelisten før nytt forsøk. ${failures.join(" · ")}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kunne ikke klargjøre opplastingen.");
     } finally {
@@ -1342,7 +1365,7 @@ export default function ServiceCompletionWorkspace({
                                 <p className="text-xs font-bold">Velg bildekilde</p>
                                 <div className="grid gap-2 sm:grid-cols-3">
                                   {["Ta bilde","Velg fra bildebibliotek"].map((label,n)=><label key={label} className="cursor-pointer rounded-lg border border-slate-600 p-3 text-center text-xs font-bold">
-                                    {label}<input type="file" accept="image/*" capture={n===0?"environment":undefined} multiple={n===1} className="hidden" disabled={Boolean(uploadingKey)} onChange={e=>{const files=Array.from(e.target.files||[]);if(files.length && !pendingImage && !pendingAudio && !saving && !readOnly){setPendingImage({itemIndex:index,files});setPhotoMenu(null);setProjectPicker(null);}e.target.value="";}}/>
+                                    {label}<input type="file" accept="image/*" capture={n===0?"environment":undefined} multiple={n===1} className="hidden" disabled={Boolean(uploadingKey)} onChange={e=>{const files=Array.from(e.target.files||[]);if(files.length && !pendingImage && !pendingAudio && !saving && !readOnly){setPendingImage({itemIndex:index,files,source:n===0?"camera":"gallery"});setPhotoMenu(null);setProjectPicker(null);}e.target.value="";}}/>
                                   </label>)}
                                   <button type="button" onClick={()=>setProjectPicker(index)} className="rounded-lg border border-slate-600 p-3 text-xs font-bold">Velg fra prosjektbilder</button>
                                 </div>
