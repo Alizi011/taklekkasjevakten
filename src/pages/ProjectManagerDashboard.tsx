@@ -6586,14 +6586,14 @@ if (from < earliestDate) {
                             </div>
                             <div role="tabpanel" hidden={overviewTopTab !== "actions"}>
                               <p className="px-5 pt-4 text-[13px] text-slate-300">Oppgaver prosjektleder bør ta tak i nå.</p>
-<div className="space-y-3 p-4 sm:p-5">
+<div className="grid grid-cols-1 items-start gap-4 p-4 sm:p-5 lg:grid-cols-2">
                                 {unansweredCustomerMessages.map((pending) => {
                                   const inquiry = inquiries.find(
                                     (item) => normalizeInquiryId(item.id) === pending.inquiryId
                                   );
                                   if (!inquiry) return null;
                                   return (
-                                    <article key={`customer-reply-${pending.inquiryId}-${pending.threadId}`} className="relative isolate rounded-xl border border-red-500/60 bg-red-950/40 p-4 sm:p-5">
+                                    <article key={`customer-reply-${pending.inquiryId}-${pending.threadId}`} className="relative isolate min-w-0 rounded-xl border border-red-500/60 bg-red-950/40 p-4 sm:p-5">
                                       <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />
                                       <p className="text-xs font-black uppercase tracking-wider text-red-300">
                                         Sak #{pending.inquiryId} · Samtale #{pending.threadId} krever svar
@@ -6625,7 +6625,7 @@ if (from < earliestDate) {
                                   return (
                                     <article
                                       key={task.id}
-                                      className={`relative isolate rounded-xl border p-4 sm:p-5 ${task.on_hold === true ? "border-amber-500/40 bg-amber-950/20" : "border-red-500/60 bg-red-950/40"}`}
+                                      className={`relative isolate min-w-0 rounded-xl border p-4 sm:p-5 ${task.on_hold === true ? "border-amber-500/40 bg-amber-950/20" : "border-red-500/60 bg-red-950/40"}`}
                                     >
                                       {task.on_hold !== true && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />}
                                       <div className="flex items-start gap-4">
@@ -6641,10 +6641,10 @@ if (from < earliestDate) {
                                               <p className="text-xs font-black uppercase tracking-wider text-slate-300">
                                                 Sak #{inquiry.id} · {task.offer_number ? `Tilbud ${task.offer_number}` : `Oppgave #${task.id}`}
                                               </p>
-                                              <h4 className="mt-1 truncate text-sm font-black text-white">
+                                              <h4 className="mt-1 break-words text-sm font-black text-white">
                                                 {customerName(inquiry)}
                                               </h4>
-                                              <p className="mt-1 truncate text-xs text-slate-300">
+                                              <p className="mt-1 break-words text-xs text-slate-300">
                                                 {fullAddress(inquiry) || "Adresse ikke oppgitt"}
                                               </p>
                                             </div>
@@ -6764,7 +6764,7 @@ if (from < earliestDate) {
                                 })}
 
                                 {!coreTasksLoading && !coreTasksError && actionableTasks.length === 0 && (
-                                  <div className="px-5 py-10 text-center">
+                                  <div className="col-span-full px-5 py-10 text-center">
                                     <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-500/70" />
                                     <p className="mt-3 text-xs font-bold text-slate-300">
                                       Ingen saker krever handling akkurat nå.
