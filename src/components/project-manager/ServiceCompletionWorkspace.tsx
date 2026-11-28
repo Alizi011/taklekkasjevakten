@@ -192,6 +192,12 @@ export default function ServiceCompletionWorkspace({
     itemIndex: number;
     files: File[];
   } | null>(null);
+  const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
+  useEffect(() => {
+    const urls = (pendingImage?.files || []).map(file => URL.createObjectURL(file));
+    setPendingPreviews(urls);
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  }, [pendingImage]);
   const [pendingAudio, setPendingAudio] = useState<{
     itemIndex: number;
     file: File;
@@ -628,7 +634,7 @@ export default function ServiceCompletionWorkspace({
   };
 
   const chooseProjectPhoto = async (doc: WorkDocumentation, index: number) => {
-    if (uploadingKey || !doc.photo_url || Number(doc.inquiry_id) !== Number(inquiryId)) return;
+    if (readOnly || saving || uploadingKey || pendingImage || pendingAudio || !doc.photo_url || Number(doc.inquiry_id) !== Number(inquiryId)) return;
     setUploadingKey("project-photo"); setError("");
     try {
       const url = new URL(apiAssetUrl(doc.photo_url));
@@ -677,6 +683,7 @@ export default function ServiceCompletionWorkspace({
         throw new Error(data.message || "Kunne ikke laste opp dokumentasjon.");
       }
 
+      if (kind === "audio") setPendingAudio(null);
       setMessage(
         phase === 2
           ? "Dokumentasjon under arbeid er lagret."
@@ -699,7 +706,7 @@ export default function ServiceCompletionWorkspace({
   };
 
   const uploadImagesForItem = async (item: WorkItem, itemIndex: number, phase: 2 | 3, files: File[]) => {
-    if (readOnly || uploadingKey || !files.length) return;
+    if (readOnly || saving || uploadingKey || !files.length || pendingImage?.itemIndex !== itemIndex) return;
     onChanged?.();
     setUploadingKey(`${item.id || `new-${itemIndex}`}-${phase}-photos`);
     setMessage("");
@@ -747,7 +754,7 @@ export default function ServiceCompletionWorkspace({
   };
 
   const save = async (finish: boolean) => {
-    if (readOnly || saving || uploadingKey) return;
+    if (readOnly || saving || uploadingKey || pendingImage || pendingAudio) return;
     onChanged?.();
     setSaving(true);
     setMessage("");
@@ -954,7 +961,9 @@ export default function ServiceCompletionWorkspace({
   };
 
   const goToItem = (index: number) => {
-    if (uploadingKey || index < 0 || index >= items.length) return;
+    if (saving || uploadingKey || index < 0 || index >= items.length) return;
+    if (index === activeItemIndex) return;
+    if (pendingImage || pendingAudio) { setError("Last opp eller avbryt valgte filer før du går til neste kontrollpunkt."); return; }
     setPendingImage(null);
     setPhotoMenu(null);
     setProjectPicker(null);
@@ -1303,7 +1312,7 @@ export default function ServiceCompletionWorkspace({
                                 </div>
 
                                 <div className="flex flex-wrap gap-2">
-                                  <button type="button" disabled={Boolean(uploadingKey)} onClick={()=>{setPhotoMenu(photoMenu===index?null:index);setProjectPicker(null);}} className="inline-flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-[10px] font-black text-blue-300">
+                                  <button type="button" disabled={Boolean(uploadingKey)} onClick={()=>{if(readOnly || saving || pendingImage || pendingAudio)return;setPhotoMenu(photoMenu===index?null:index);setProjectPicker(null);}} className="inline-flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-[10px] font-black text-blue-300">
                                     <Camera className="h-3.5 w-3.5"/> + Bilde
                                   </button>
 
@@ -1319,8 +1328,8 @@ export default function ServiceCompletionWorkspace({
                                       disabled={Boolean(uploadingKey)}
                                       onChange={(event) => {
                                         const file = event.target.files?.[0];
-                                        if (file) {
-                                          setPendingAudio({ itemIndex: index, file });
+                                        if (file && !pendingImage && !pendingAudio && !saving && !readOnly) {
+                                           setPendingAudio({ itemIndex: index, file });
                                         }
                                         event.target.value = "";
                                       }}
@@ -1333,7 +1342,7 @@ export default function ServiceCompletionWorkspace({
                                 <p className="text-xs font-bold">Velg bildekilde</p>
                                 <div className="grid gap-2 sm:grid-cols-3">
                                   {["Ta bilde","Velg fra bildebibliotek"].map((label,n)=><label key={label} className="cursor-pointer rounded-lg border border-slate-600 p-3 text-center text-xs font-bold">
-                                    {label}<input type="file" accept="image/*" capture={n===0?"environment":undefined} multiple={n===1} className="hidden" disabled={Boolean(uploadingKey)} onChange={e=>{const files=Array.from(e.target.files||[]);if(files.length){setPendingImage({itemIndex:index,files});setPhotoMenu(null);setProjectPicker(null);}e.target.value="";}}/>
+                                    {label}<input type="file" accept="image/*" capture={n===0?"environment":undefined} multiple={n===1} className="hidden" disabled={Boolean(uploadingKey)} onChange={e=>{const files=Array.from(e.target.files||[]);if(files.length && !pendingImage && !pendingAudio && !saving && !readOnly){setPendingImage({itemIndex:index,files});setPhotoMenu(null);setProjectPicker(null);}e.target.value="";}}/>
                                   </label>)}
                                   <button type="button" onClick={()=>setProjectPicker(index)} className="rounded-lg border border-slate-600 p-3 text-xs font-bold">Velg fra prosjektbilder</button>
                                 </div>
@@ -1352,7 +1361,7 @@ export default function ServiceCompletionWorkspace({
                                 return (
                                   <div className="mt-3 flex flex-col gap-3 rounded-xl border border-blue-500/20 bg-blue-500/[0.05] p-3 sm:flex-row sm:items-center sm:justify-between">
                                     <div className="min-w-0">
-                                      <p className="text-[10px] font-black text-white">Kategoriser {pendingFiles.length===1?"bildet":"alle "+pendingFiles.length+" bildene"}</p>
+                                      <p className="text-xs font-bold">Kontroller valgte bilder · Sak #{inquiryId} · {item.title}</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{pendingFiles.map((file,n)=><div key={n} className="min-w-0 rounded-lg border border-slate-700 p-2"><img src={pendingPreviews[n]} alt={file.name} className="h-28 w-full object-contain bg-slate-950"/><p className="break-all text-[10px] text-slate-300">{file.name}</p><button type="button" disabled={Boolean(uploadingKey)} onClick={()=>setPendingImage(old=>{if(!old)return null;const remaining=old.files.filter((_,i)=>i!==n);return remaining.length?{...old,files:remaining}:null;})} className="mt-1 text-xs text-red-300">Fjern bilde</button></div>)}</div>
                                       <p className="mt-0.5 truncate text-[9px] text-slate-500">
                                         {imageUploadProgress||(pendingFiles.length===1?pendingFiles[0].name:pendingFiles.length+' bilder valgt')}
                                       </p>
@@ -1407,7 +1416,6 @@ export default function ServiceCompletionWorkspace({
                                         type="button"
                                         disabled={Boolean(uploadingKey)}
                                         onClick={async () => {
-                                          setPendingAudio(null);
                                           await uploadForItem(item, index, 2, "audio", pendingFile);
                                         }}
                                         className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[9px] font-black text-amber-300 disabled:opacity-50"
@@ -1418,7 +1426,6 @@ export default function ServiceCompletionWorkspace({
                                         type="button"
                                         disabled={Boolean(uploadingKey)}
                                         onClick={async () => {
-                                          setPendingAudio(null);
                                           await uploadForItem(item, index, 3, "audio", pendingFile);
                                         }}
                                         className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[9px] font-black text-emerald-300 disabled:opacity-50"
@@ -1671,7 +1678,7 @@ export default function ServiceCompletionWorkspace({
               <button
                 type="button"
                 onClick={() => save(false)}
-                disabled={readOnly || saving || Boolean(uploadingKey)}
+                disabled={readOnly || saving || Boolean(uploadingKey) || Boolean(pendingImage || pendingAudio)}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-xs font-black text-slate-300 transition hover:border-slate-600 disabled:opacity-50 sm:flex-none"
               >
                 {saving ? (
@@ -1685,7 +1692,7 @@ export default function ServiceCompletionWorkspace({
               <button
                 type="button"
                 onClick={() => save(true)}
-                disabled={readOnly || saving || Boolean(uploadingKey) || !allItemsAssessed || !controlsComplete}
+                disabled={readOnly || saving || Boolean(uploadingKey) || Boolean(pendingImage || pendingAudio) || !allItemsAssessed || !controlsComplete}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-black text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-35 sm:flex-none"
               >
                 <CheckCircle2 className="h-4 w-4" />
