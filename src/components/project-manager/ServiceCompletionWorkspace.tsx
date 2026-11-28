@@ -79,6 +79,7 @@ interface Props {
   employeeId?: number | null;
   employeeName?: string | null;
   onFinished?: () => void;
+  onChanged?: () => void;
   readOnly?: boolean;
   offerScope?: { id:number; number:string; title:string; description:string; items:string[] } | null;
   historicalWork?: { work_type: "service" | "vedlikehold" | "varig_utbedring"; started_on: string; completed_on: string };
@@ -162,6 +163,7 @@ export default function ServiceCompletionWorkspace({
   employeeId = null,
   employeeName = null,
   onFinished,
+  onChanged,
   historicalWork,
   offerScope = null,
   readOnly = false,
@@ -327,7 +329,13 @@ export default function ServiceCompletionWorkspace({
             ];
 
       setCompletion(data.completion || null);
-      setItems(savedItems.length > 0 ? savedItems : fallbackItems);
+      // Historical direct work must include the agreed offer scope, even when
+      // an older generic work item exists. Keep its ID and documentation intact.
+      const titleKey = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("nb-NO");
+      const mergedItems = historical && direct
+        ? [...savedItems, ...fallbackItems.filter(item => !savedItems.some(saved => titleKey(saved.title) === titleKey(item.title)))]
+        : savedItems.length > 0 ? savedItems : fallbackItems;
+      setItems(mergedItems);
       setControls(data.controls || {});
       setGeneralComment(data.completion?.additional_work || "");
       setWarrantyNotes(data.completion?.warranty_notes || "");
@@ -357,7 +365,7 @@ export default function ServiceCompletionWorkspace({
       setDocumentation(nextDocumentation);
       setChecklistRows(nextChecklistRows);
 
-      if (direct) { setChecklistRows([]); return; }
+      if (direct) { setChecklistRows([]); return true; }
       const deviationRows = sourceChecklistItems(nextChecklistRows);
 
       if (savedItems.length > 0) {
@@ -398,10 +406,12 @@ export default function ServiceCompletionWorkspace({
           }))
         );
       }
+      return true;
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Kunne ikke hente arbeidsstatus."
       );
+      return false;
     } finally {
       setLoading(false);
     }
@@ -412,6 +422,7 @@ export default function ServiceCompletionWorkspace({
   }, [inquiryId, reportItems.join("|"), offerScope?.id]);
 
   const patchItem = (index: number, patch: Partial<WorkItem>) => {
+    onChanged?.();
     setItems((current) =>
       current.map((item, itemIndex) =>
         itemIndex === index ? { ...item, ...patch } : item
@@ -477,6 +488,7 @@ export default function ServiceCompletionWorkspace({
   };
 
   const toggleControl = (key: keyof Controls) => {
+    onChanged?.();
     setControls((current) => ({
       ...current,
       [key]: !boolValue(current[key]),
@@ -640,6 +652,7 @@ export default function ServiceCompletionWorkspace({
     file: File
   ) => {
     if (readOnly) { setMessage("Forhåndsvisning: bildet er ikke lagret."); return; }
+    onChanged?.();
     const key = `${item.id || `new-${itemIndex}`}-${phase}-${kind}`;
     setUploadingKey(key);
     setMessage("");
@@ -670,7 +683,10 @@ export default function ServiceCompletionWorkspace({
           : "Resultatdokumentasjon er lagret."
       );
 
-      await load();
+      const docsRes = await fetch(apiUrl(`/photos.php?inquiry_id=${inquiryId}`));
+      const docsData = await docsRes.json();
+      if (!docsRes.ok || !docsData.success || !Array.isArray(docsData.photos)) throw new Error("Dokumentasjonen er lagret, men listen kunne ikke oppdateres.");
+      setDocumentation(docsData.photos);
     } catch (err) {
       setError(
         err instanceof Error
@@ -684,6 +700,7 @@ export default function ServiceCompletionWorkspace({
 
   const uploadImagesForItem = async (item: WorkItem, itemIndex: number, phase: 2 | 3, files: File[]) => {
     if (readOnly || uploadingKey || !files.length) return;
+    onChanged?.();
     setUploadingKey(`${item.id || `new-${itemIndex}`}-${phase}-photos`);
     setMessage("");
     setError("");
@@ -731,6 +748,7 @@ export default function ServiceCompletionWorkspace({
 
   const save = async (finish: boolean) => {
     if (readOnly || saving || uploadingKey) return;
+    onChanged?.();
     setSaving(true);
     setMessage("");
     setError("");
@@ -867,9 +885,8 @@ export default function ServiceCompletionWorkspace({
           : "Arbeidet er lagret."
       );
 
-      await load();
-
-      if (finish) onFinished?.();
+      const reloaded = await load();
+      if (finish && reloaded) onFinished?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kunne ikke lagre arbeidet.");
     } finally {
@@ -882,7 +899,7 @@ export default function ServiceCompletionWorkspace({
   const incompleteItems = normalizedItems.filter(
     (item) =>
       item.item_status === "ikke_vurdert" ||
-      (!direct && (item.result_status === "ikke_vurdert" ||
+      ((!direct || historical) && (item.result_status === "ikke_vurdert" ||
       item.result_tg === "ikke_vurdert"))
   );
 
@@ -899,7 +916,7 @@ export default function ServiceCompletionWorkspace({
   const completedCount = normalizedItems.filter(
     (item) =>
       item.item_status !== "ikke_vurdert" &&
-      (direct || (item.result_status !== "ikke_vurdert" &&
+      ((direct && !historical) || (item.result_status !== "ikke_vurdert" &&
       item.result_tg !== "ikke_vurdert"))
   ).length;
 
@@ -911,7 +928,7 @@ export default function ServiceCompletionWorkspace({
     const normalized = normalizeItem(item);
     return (
       normalized.item_status !== "ikke_vurdert" &&
-      (direct || (normalized.result_status !== "ikke_vurdert" &&
+      ((direct && !historical) || (normalized.result_status !== "ikke_vurdert" &&
       normalized.result_tg !== "ikke_vurdert"))
     );
   };
@@ -1032,7 +1049,7 @@ export default function ServiceCompletionWorkspace({
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                  Tiltak fra rapporten
+                  {direct ? "Tiltak fra akseptert tilbud og tidligere dokumentasjon" : "Tiltak fra rapporten"}
                 </p>
                 <p className="mt-1 text-[10px] text-slate-600">
                   Åpne et tidligere punkt når som helst for å endre registreringen.
@@ -1182,7 +1199,7 @@ export default function ServiceCompletionWorkspace({
                             </div>
                           </div>
 
-                          {!direct && <div>
+                          {(!direct || historical) && <div>
                             <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">
                               2. Ny tilstandsgrad
                             </p>
@@ -1217,14 +1234,14 @@ export default function ServiceCompletionWorkspace({
                           </div>}
                         </div>
 
-                        {!direct && item.item_status !== "ikke_vurdert" && (
+                        {(!direct || historical) && item.item_status !== "ikke_vurdert" && (
                           <div className="mt-5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">
                                 3. Resultat etter utbedring
                               </p>
                               <span className="text-[9px] text-slate-600">
-                                Valget foreslår TG automatisk, men TG kan overstyres.
+                                {historical ? "Velg resultat og tilstandsgrad eksplisitt." : "Valget foreslår TG automatisk, men TG kan overstyres."}
                               </span>
                             </div>
                             <div className="mt-2 flex flex-wrap gap-2">
@@ -1558,7 +1575,7 @@ export default function ServiceCompletionWorkspace({
                 </label>
                 <textarea
                   value={generalComment}
-                  onChange={(e) => setGeneralComment(e.target.value)}
+                  onChange={(e) => { onChanged?.(); setGeneralComment(e.target.value); }}
                   rows={2}
                   placeholder="Bare dersom det er noe prosjektansvarlig ønsker å kommentere..."
                   className="w-full resize-y rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs leading-5 text-white outline-none focus:border-blue-500/50"
@@ -1612,7 +1629,7 @@ export default function ServiceCompletionWorkspace({
                     </p>
                     <input
                       value={warrantyNotes}
-                      onChange={(e) => setWarrantyNotes(e.target.value)}
+                      onChange={(e) => { onChanged?.(); setWarrantyNotes(e.target.value); }}
                       placeholder="Eventuelle garantimerknader / forbehold..."
                       className="mt-3 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-[11px] text-white outline-none focus:border-emerald-500/50"
                     />
