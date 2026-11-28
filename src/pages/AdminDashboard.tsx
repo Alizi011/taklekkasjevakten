@@ -376,6 +376,8 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const [previewEmployee, setPreviewEmployee] = useState<Employee | null>(null);
   const [previewEmployeeFromInquiry, setPreviewEmployeeFromInquiry] = useState(false);
   const [reportStatuses, setReportStatuses] = useState<Record<string, ReportSummary | null>>({});
+  const [reportQueue, setReportQueue] = useState<Record<string, ReportSummary[]>>({});
+  const [reportQueueOpen, setReportQueueOpen] = useState(false);
   // Tilbudsstatus er separat fra sakens og rapportens status.
   type OverviewOffer = { id: number; offer_number?: string | null; status: string; offer_context?: string | null; revision_parent_offer_id?: number | null };
   const [overviewOffers, setOverviewOffers] = useState<Record<string, OverviewOffer[]>>({});
@@ -622,72 +624,39 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
               ? completionData.report || null
               : null;
 
-          const report2Status = String(report2?.status || "") as ReportStatus;
-
-          // Rapport 2 har prioritet i adminlisten når den er sendt inn,
-          // er under behandling, godkjent eller publisert.
-          if (
-            report2 &&
-            [
-              "sendt_til_admin",
-              "under_gjennomgang",
-              "godkjent",
-              "publisert",
-            ].includes(report2Status)
-          ) {
-            return [
-              inq.id.toString(),
-              {
-                status: report2Status,
-                report_type: "rapport2" as const,
-              },
-            ] as const;
-          }
-
-          if (report1) {
-            // Bare Rapport 1 i administrativ behandlingsstatus trenger et
-            // ekstra, skrivebeskyttet statusoppslag. Perun Core eier flyten.
+          const summaries = await Promise.all(([["rapport1", report1], ["rapport2", report2]] as const).map(async ([type, report]): Promise<ReportSummary | null> => {
+            if (!report) return null;
             let workflowState: string | null = null;
-            if (["sendt_til_admin", "under_gjennomgang"].includes(String(report1.status || ""))) {
+            if (["sendt_til_admin", "under_gjennomgang"].includes(String(report.status || ""))) {
               try {
-                const flowRes = await fetch(apiUrl("/tlv_report_approval_workflow.php"), {
-                  method: "POST",
-                  credentials: "include",
+                const flowRes = await fetch(apiUrl(type === "rapport2" ? "/tlv_report2_approval_workflow.php" : "/tlv_report_approval_workflow.php"), {
+                  method: "POST", credentials: "include", cache: "no-store",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ inquiry_id: Number(inq.id), action: "status" }),
                 });
-                if (flowRes.ok) {
-                  const flowData = await flowRes.json();
-                  if (flowData.success && typeof flowData.state === "string") {
-                    workflowState = flowData.state;
-                  }
-                }
+                const flowData = await flowRes.json();
+                if (flowRes.ok && flowData.success && typeof flowData.state === "string" && flowData.state) workflowState = flowData.state;
               } catch (flowError) {
-                console.warn(`Kunne ikke hente Core-godkjenningsstatus for sak #${inq.id}`, flowError);
+                console.warn(`Kunne ikke hente godkjenningsstatus for sak #${inq.id}`, flowError);
               }
             }
-            return [
-              inq.id.toString(),
-              {
-                status: report1.status as ReportStatus,
-                report_type: "rapport1" as const,
-                workflow_state: workflowState,
-              },
-            ] as const;
-          }
-
-          return [inq.id.toString(), null] as const;
+            return { status: report.status as ReportStatus, report_type: type, workflow_state: workflowState };
+          }));
+          const [first, second] = summaries;
+          const preferred = second && ["sendt_til_admin", "under_gjennomgang", "godkjent", "publisert"].includes(second.status) ? second : first;
+          return [String(inq.id), preferred, summaries.filter((item): item is ReportSummary => item !== null)] as const;
         } catch (err) {
           console.error(
             `Feil ved henting av rapportstatus for #${inq.id}:`,
             err
           );
-          return [inq.id.toString(), null] as const;
+          return [inq.id.toString(), null, [] as ReportSummary[]] as const;
         }
       })
     );
 
-    setReportStatuses(Object.fromEntries(entries));
+    setReportStatuses(Object.fromEntries(entries.map(([id, summary]) => [id, summary])));
+    setReportQueue(Object.fromEntries(entries.map(([id, , summaries]) => [id, summaries])));
   };
 
 
@@ -1898,11 +1867,10 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const needsAdminReportAction = (report: ReportSummary | null | undefined): boolean =>
     Boolean(report &&
       ["sendt_til_admin", "under_gjennomgang"].includes(report.status) &&
-      !(report.report_type === "rapport1" && report.workflow_state === "awaiting_pm"));
+      report.workflow_state !== "awaiting_pm");
 
-  const reportsForReviewCount = inquiries.filter((i) => {
-    return needsAdminReportAction(reportStatuses[i.id.toString()]);
-  }).length;
+  const pendingReportRows = inquiries.flatMap(inquiry => (reportQueue[String(inquiry.id)] || []).filter(report => ["sendt_til_admin", "under_gjennomgang"].includes(report.status)).map(report => ({ inquiry, report })));
+  const reportsForReviewCount = pendingReportRows.filter(({report}) => needsAdminReportAction(report)).length;
 
   const awaitingCustomerCount = inquiries.filter((i) => {
     if (!isActiveInquiry(i)) return false;
@@ -2261,6 +2229,39 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
           }
         }}
       />
+    );
+  }
+
+  if (reportQueueOpen && !reviewInquiry && !selectedInquiry) {
+    return (
+      <div className="min-h-screen bg-[#200d15] p-4 text-white sm:p-8">
+        <div className="mx-auto max-w-6xl space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button type="button" onClick={() => setReportQueueOpen(false)} className="rounded-xl border border-slate-600 px-4 py-2 text-xs font-bold">← Tilbake til oversikten</button>
+            <button type="button" disabled={loading} onClick={() => void fetchInquiries()} className="rounded-xl border border-slate-600 px-4 py-2 text-xs font-bold">Oppdater status</button>
+          </div>
+          <h1 className="text-xl font-black">Rapporter til behandling ({reportsForReviewCount})</h1>
+          <p className="text-sm text-slate-300">Rødt: administrativ behandling. Oransje: avventer prosjektansvarlig. Ubekreftet arbeidsflyt må kontrolleres i rapporten.</p>
+          {loading && <p role="status" className="text-sm text-slate-300">Henter rapportstatus …</p>}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {pendingReportRows.map(({ inquiry, report }) => {
+              const waiting = report.workflow_state === "awaiting_pm";
+              const unknown = !report.workflow_state;
+              return <article key={`${inquiry.id}:${report.report_type}`} className={`rounded-2xl border p-5 space-y-3 ${waiting || unknown ? "border-amber-500/50 bg-amber-950/30" : "border-red-500/60 bg-red-950/40"}`}>
+                <p className="text-xs font-black text-slate-300">SAK #{inquiry.id} · {report.report_type === "rapport2" ? "Rapport 2" : "Rapport 1"}</p>
+                <h2 className="text-base font-black">{inquiry.customer_name || inquiry.customerName || "Ukjent kunde"}</h2>
+                <p className="text-xs text-slate-300">{[inquiry.address, inquiry.postal_code, inquiry.city].filter(Boolean).join(", ")}</p>
+                <p className={waiting || unknown ? "text-sm text-amber-200" : "text-sm text-red-200"}>{waiting ? "Avventer prosjektansvarliges faglige kontroll" : unknown ? "Godkjenningsstatus ikke bekreftet – åpne rapporten" : "Til administrativ behandling"}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => {setReviewReportType(report.report_type);setReviewInquiry(inquiry);}} className={`rounded-xl px-4 py-3 text-xs font-black ${waiting || unknown ? "bg-amber-500 text-slate-950" : "bg-red-700 text-white"}`}>Åpne rapport →</button>
+                  <button type="button" onClick={() => {setSelectedInquiryOpensOffer(false);setSelectedInquiry(inquiry);}} className="rounded-xl border border-slate-600 px-4 py-3 text-xs font-bold">Åpne oppdrag →</button>
+                </div>
+              </article>;
+            })}
+          </div>
+          {!loading && pendingReportRows.length === 0 && <p className="text-sm text-slate-300">Ingen rapporter i behandlingskøen.</p>}
+        </div>
+      </div>
     );
   }
 
@@ -2764,7 +2765,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">
-                <button type="button" onClick={() => { const pending=inquiries.filter(i=>needsAdminReportAction(reportStatuses[String(i.id)])); if(pending.length===1){const inquiry=pending[0];setReviewReportType(reportStatuses[String(inquiry.id)]?.report_type);setReviewInquiry(inquiry);return;} openDashboardView("rapporter","rapporter_til_gjennomgang"); }} className="flex items-center justify-between gap-3 rounded-xl border border-[#71303f] bg-[#250c16]/80 p-4 text-left transition hover:border-rose-400/60 hover:bg-[#37131f]">
+                <button type="button" onClick={() => setReportQueueOpen(true)} className="flex items-center justify-between gap-3 rounded-xl border border-[#71303f] bg-[#250c16]/80 p-4 text-left transition hover:border-rose-400/60 hover:bg-[#37131f]">
                   <div className="flex items-center gap-3">
                     <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-sky-400/10 text-sky-300"><FileText className="h-5 w-5" /></div>
                     <div>
