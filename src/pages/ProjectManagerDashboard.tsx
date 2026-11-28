@@ -6166,48 +6166,7 @@ if (from < earliestDate) {
           <div className="max-w-[1500px] mx-auto space-y-5">
 {overviewDisplay === "liste" ? (
               <>
-                <section className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-400">
-                      Prosjektleder
-                    </p>
-                    <h2 className="mt-1 text-3xl font-black tracking-tight">Oppdrag</h2>
-                    <p className="mt-1 text-sm text-slate-200">
-                      Full oversikt og enkel håndtering
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
-                      <input
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Søk kunde, adresse eller ID..."
-                        className="w-full rounded-xl border border-slate-800 bg-[#291915] py-3 pl-9 pr-3 text-xs outline-none transition focus:border-orange-400/70 sm:w-[330px]"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setOverviewStatusFilter(null)}
-                      className="flex items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#291915] px-4 py-3 text-xs font-extrabold text-slate-300 transition hover:border-slate-700 hover:text-white"
-                    >
-                      <Funnel className="h-4 w-4" />
-                      Filter
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setNewManualInquiryOpen(true)}
-                      className="flex items-center justify-center gap-2 rounded-xl bg-[#ff951a] px-4 py-3 text-xs font-black text-slate-950 shadow-[0_8px_30px_rgba(245,184,0,0.12)] transition hover:bg-orange-400"
-                      title="Opprett nytt oppdrag"
-                    >
-                      <Plus className="h-4 w-4" />
-                      Nytt oppdrag
-                    </button>
-                  </div>
-                </section>
+                
 
                 {(() => {
                   const now = new Date();
@@ -6372,77 +6331,61 @@ if (from < earliestDate) {
 
                   return (
                     <>
-                      <section className="grid gap-3 md:grid-cols-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOverviewStatusFilter(null);
-                            setOverviewTopTab("actions");
-                            document.getElementById("pm-top-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                          }}
-                          className="group flex min-h-[92px] items-center gap-3 rounded-2xl border border-[#79505c] bg-[#36202a] p-4 text-left transition hover:border-[#a36b7b] hover:bg-[#452a35]"
-                        >
-                          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#976676] bg-[#5a303d]/55 text-[#f4b0b8]">
-                            <AlertTriangle className="h-5 w-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[13px] font-black text-slate-300">
-                              Krever handling
-                            </p>
-                            <p className="mt-1 text-2xl font-black text-white">
-                              {coreTasksLoading ? "…" : coreTasksError ? "—" : actionableTasks.length + unansweredCustomerMessages.length}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-300">
-                              Saker som bør følges opp
-                            </p>
-                          </div>
-                          <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:text-slate-200" />
-                        </button>
+                      <section className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-400">
+                      Prosjektleder
+                    </p>
+                    <h2 className="mt-1 text-3xl font-black tracking-tight">Oppdrag</h2>
+                    <p className="mt-1 text-sm text-slate-200">
+                      Full oversikt og enkel håndtering
+                    </p>
+                  </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setOverviewDisplay("kalender")}
-                          className="group flex min-h-[92px] items-center gap-3 rounded-2xl border border-[#79505c] bg-[#35242b] p-4 text-left transition hover:border-[#a36b7b] hover:bg-[#462e37]"
-                        >
-                          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#93717a] bg-[#60414b]/45 text-[#edc5cc]">
-                            <CalendarDays className="h-5 w-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[13px] font-black text-slate-300">
-                              I dag
-                            </p>
-                            <p className="mt-1 text-2xl font-black text-white">
-                              {todayItems.length}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-300">
-                              Planlagte oppdrag
-                            </p>
-                          </div>
-                          <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:text-slate-200" />
-                        </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2" aria-label="Oppdragsstatus">
+                      <button type="button" title="Krever handling" aria-label={`Krever handling: ${coreTasksLoading ? "laster" : coreTasksError ? "utilgjengelig" : actionableTasks.length + unansweredCustomerMessages.length}`}
+                        onClick={() => { setOverviewStatusFilter(null); setOverviewTopTab("actions"); document.getElementById("pm-top-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
+                        className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-black transition ${actionableTasks.length + unansweredCustomerMessages.length > 0 ? "border-red-500/60 bg-red-500/15 text-red-200 hover:bg-red-500/25" : "border-slate-700 bg-[#291915] text-slate-300 hover:border-slate-500"}`}>
+                        <AlertTriangle className="h-4 w-4" aria-hidden="true" /><span>{coreTasksLoading ? "…" : coreTasksError ? "—" : actionableTasks.length + unansweredCustomerMessages.length}</span>
+                      </button>
+                      <button type="button" title="Planlagte oppdrag i dag" aria-label={`Planlagte oppdrag i dag: ${todayItems.length}`} onClick={() => setOverviewDisplay("kalender")} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-700 bg-[#291915] px-3 text-xs font-black text-slate-200 transition hover:border-blue-400/50 hover:text-blue-200">
+                        <CalendarDays className="h-4 w-4" aria-hidden="true" /><span>{todayItems.length}</span>
+                      </button>
+                      <button type="button" title="Uleste meldinger" aria-label={`Uleste meldinger: ${unreadMessageCount}`} onClick={() => setView("meldinger")} className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-black transition ${unreadMessageCount > 0 ? "border-amber-500/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20" : "border-slate-700 bg-[#291915] text-slate-300 hover:border-slate-500"}`}>
+                        <Mail className="h-4 w-4" aria-hidden="true" /><span>{unreadMessageCount}</span>
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
+                      <input
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Søk kunde, adresse eller ID..."
+                        className="w-full rounded-xl border border-slate-800 bg-[#291915] py-3 pl-9 pr-3 text-xs outline-none transition focus:border-orange-400/70 sm:w-[260px]"
+                      />
+                    </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setView("meldinger")}
-                          className="group flex min-h-[92px] items-center gap-3 rounded-2xl border border-[#79505c] bg-[#36232e] p-4 text-left transition hover:border-[#a36b7b] hover:bg-[#482d3a]"
-                        >
-                          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#93717a] bg-[#60414b]/45 text-[#edc5cc]">
-                            <Mail className="h-5 w-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[13px] font-black text-slate-300">
-                              Uleste meldinger
-                            </p>
-                            <p className="mt-1 text-2xl font-black text-white">
-                              {unreadMessageCount}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-300">
-                              Nye svar fra kunder
-                            </p>
-                          </div>
-                          <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:text-slate-200" />
-                        </button>
-                      </section>
+                    <button
+                      type="button"
+                      onClick={() => setOverviewStatusFilter(null)}
+                      className="flex items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#291915] px-4 py-3 text-xs font-extrabold text-slate-300 transition hover:border-slate-700 hover:text-white"
+                    >
+                      <Funnel className="h-4 w-4" />
+                      Filter
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setNewManualInquiryOpen(true)}
+                      className="flex items-center justify-center gap-2 rounded-xl bg-[#ff951a] px-4 py-3 text-xs font-black text-slate-950 shadow-[0_8px_30px_rgba(245,184,0,0.12)] transition hover:bg-orange-400"
+                      title="Opprett nytt oppdrag"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Nytt oppdrag
+                    </button>
+                  </div>
+                </section>
 
                       {approvalQueue.length > 0 && (
                         <section className="rounded-2xl border border-orange-400/50 bg-gradient-to-r from-[#4c2812] to-[#2b1a12] p-5 shadow-[0_12px_30px_rgba(251,146,60,0.12)]" aria-label="Rapporter som krever faglig godkjenning">
