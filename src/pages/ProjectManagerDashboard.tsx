@@ -2109,6 +2109,7 @@ export default function ProjectManagerDashboard({
   const [focusedChecklistInquiryId, setFocusedChecklistInquiryId] = useState<number | null>(null);
   const [standaloneChecklistInquiry, setStandaloneChecklistInquiry] = useState<Inquiry | null>(null);
   const [standaloneWorkInquiry, setStandaloneWorkInquiry] = useState<Inquiry | null>(null);
+  const [standaloneApprovalInquiry, setStandaloneApprovalInquiry] = useState<Inquiry | null>(null);
   const [casePanelFiles, setCasePanelFiles] = useState<PreinspectionFile[]>([]);
   const [casePanelFilesBusy, setCasePanelFilesBusy] = useState(false);
   const [casePanelFilesError, setCasePanelFilesError] = useState("");
@@ -2463,6 +2464,7 @@ export default function ProjectManagerDashboard({
   }, [assignedInquiryIds, approvalRefresh, onBackToAdmin]);
 
   const openApproval = (inquiry: Inquiry) => {
+    if (report2ApprovalStates[String(normalizeInquiryId(inquiry.id))] === "awaiting_pm") { setStandaloneApprovalInquiry(inquiry); return; }
     setActiveInquiryId(normalizeInquiryId(inquiry.id));
     setFieldWorkspaceTab("rapport");
     setView("felt");
@@ -5932,6 +5934,18 @@ if (from < earliestDate) {
   const overviewStandardTemplate = getStandardServiceOfferTemplate(
     overviewStandardService
   );
+
+  if (standaloneApprovalInquiry) {
+    const id = normalizeInquiryId(standaloneApprovalInquiry.id);
+    return <main className="min-h-screen bg-[#211612] p-4 text-white sm:p-6">
+      <div className="mx-auto max-w-6xl space-y-4">
+        <button type="button" onClick={()=>setStandaloneApprovalInquiry(null)} className="rounded-xl border border-slate-600 px-4 py-2 text-sm font-bold">← Tilbake til oppdrag</button>
+        <h1 className="text-xl font-black">Rapport 2 · Sak #{id}</h1>
+        <p className="text-sm text-slate-300">{fullAddress(standaloneApprovalInquiry)}</p>
+        <ProjectManagerReportApproval key={id} reportType="rapport2" inquiryId={id} previewMode={Boolean(onBackToAdmin)} onUpdated={()=>{setApprovalRefresh(v=>v+1);void fetchInquiries();}}/>
+      </div>
+    </main>;
+  }
 
   if (standaloneWorkInquiry) {
     return <HistoricalReport2Checklist key={normalizeInquiryId(standaloneWorkInquiry.id)} inquiryId={normalizeInquiryId(standaloneWorkInquiry.id)} address={fullAddress(standaloneWorkInquiry)} adminPreview={Boolean(onBackToAdmin)} onBack={() => setStandaloneWorkInquiry(null)} onFinished={() => { setStandaloneWorkInquiry(null); }} />;
