@@ -12,7 +12,7 @@ type WorkflowResponse = {
   content_unchanged?: boolean;
   review_opened?: boolean;
   review_confirmed?: boolean;
-  workflow?: { return_comment?: string };
+  workflow?: { return_comment?: string; fingerprint?: string };
 };
 
 const SESSION_KEY = "taklekkasjevakten_project_manager_session";
@@ -76,7 +76,6 @@ export default function ProjectManagerReportApproval({
 
   useEffect(() => {
     let mounted = true;
-    setReport(null);
     setError("");
     setLoading(true);
     if (inquiryId <= 0 || (!previewMode && !session)) {
@@ -95,7 +94,7 @@ export default function ProjectManagerReportApproval({
   useEffect(()=>{
     if(reportType!=="rapport2" || !report?.report_id) return;
     const controller=new AbortController();
-    setEvidenceReady(false);setEvidenceError("");setProposalMode(false);setProposalFiles([]);setExcludedPhotos([]);
+    setEvidenceReady(false);setEvidenceError("");
     void fetch(apiUrl("/project_manager_report2_proposals.php"),{method:"POST",credentials:"include",cache:"no-store",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"status",inquiry_id:inquiryId,report_id:report.report_id,session_token:canAct?session:undefined})})
       .then(async res=>{const data=await res.json();if(!res.ok||!data.success)throw Error(data.message||"Kunne ikke hente rapportgrunnlaget.");if(!controller.signal.aborted){setOriginalText(data.report_text||"");setProposalText(data.report_text||"");setReviewPhotos(data.photos||[]);setEvidenceReady(true);}})
       .catch(e=>{if(!controller.signal.aborted)setEvidenceError(e instanceof Error?e.message:"Kunne ikke hente rapportgrunnlaget.");});
@@ -168,11 +167,11 @@ export default function ProjectManagerReportApproval({
     if(!comment.trim() && proposalText===originalText && !excludedPhotos.length && !proposalFiles.length){setError("Skriv eller velg minst én endring.");return;}
     setBusy(true);setError("");setMessage("");
     try{
-      const body=new FormData();body.append("action","submit");body.append("session_token",session||"");body.append("inquiry_id",String(inquiryId));body.append("report_id",String(report.report_id));body.append("proposed_text",proposalText);body.append("comment",comment);body.append("excluded_photo_ids",JSON.stringify(excludedPhotos));
+      const body=new FormData();body.append("action","submit");body.append("session_token",session||"");body.append("inquiry_id",String(inquiryId));body.append("report_id",String(report.report_id));body.append("proposed_text",proposalText);body.append("fingerprint",report.workflow?.fingerprint||"");body.append("comment",comment);body.append("excluded_photo_ids",JSON.stringify(excludedPhotos));
       proposalFiles.forEach(f=>body.append("photos[]",f));
       const res=await fetch(apiUrl("/project_manager_report2_proposals.php"),{method:"POST",body,credentials:"include"});
       const data=await res.json();if(!res.ok||!data.success)throw Error(data.message||"Kunne ikke lagre endringsforslaget.");
-      await callWorkflow("pm_return",{comment:"Endringsforslag #"+data.proposal_id+": "+(comment.trim()||"Se foreslått rapporttekst og bildedokumentasjon.")});
+      if(data.state!=="returned") throw Error("Serveren bekreftet ikke retur til administrator.");
       setProposalFiles([]);setProposalMode(false);setMessage("Endringsforslaget er sendt til administrator.");refreshStatus();onUpdated?.();
     }catch(e){setError(e instanceof Error?e.message:"Innsending feilet.");}finally{setBusy(false);}
   };
