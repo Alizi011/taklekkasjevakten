@@ -1,3 +1,4 @@
+import Report2Editor from "./Report2Editor";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Eye, FileText, Loader2, RotateCcw, X, ShieldCheck, AlertTriangle } from "lucide-react";
 import { apiUrl, apiAssetUrl } from "../lib/api";
@@ -22,7 +23,7 @@ const SESSION_KEY = "taklekkasjevakten_project_manager_session";
  * Admin-forhåndsvisning er skrivebeskyttet; PHP verifiserer alle handlinger.
  * Merk: Bekreftelse er en sporbar erklæring, ikke teknisk bevis for at PDF er lest.
  */
-export default function ProjectManagerReportApproval({
+function LegacyProjectManagerReportApproval({
   inquiryId,
   onUpdated,
   previewMode = false,
@@ -279,4 +280,8 @@ export default function ProjectManagerReportApproval({
       )}
     </section>
   );
+}
+
+export default function ProjectManagerReportApproval(props: {inquiryId:number;onUpdated?:()=>void;previewMode?:boolean;reportType?:"rapport1"|"rapport2"}) {
+  return props.reportType==="rapport2" ? <Report2Editor key={props.inquiryId} {...props}/> : <LegacyProjectManagerReportApproval {...props}/>;
 }
