@@ -2120,7 +2120,7 @@ export default function ProjectManagerDashboard({
   const [detailInquiry, setDetailInquiry] = useState<Inquiry | null>(null);
   const [overviewDisplay, setOverviewDisplay] = useState<"liste" | "kalender">("liste");
   const [overviewBottomTab, setOverviewBottomTab] = useState<"active" | "activity">("active");
-  const [overviewTopTab, setOverviewTopTab] = useState<"upcoming" | "actions">("upcoming");
+  const [overviewTopTab, setOverviewTopTab] = useState<"upcoming" | "actions">("actions");
   const [overviewStatusFilter, setOverviewStatusFilter] = useState<string | null>(null);
   const [calendarView, setCalendarView] = useState<CalendarView>("uke");
   const [calendarCursor, setCalendarCursor] = useState(new Date());
@@ -6187,6 +6187,18 @@ if (from < earliestDate) {
                       } => Boolean(entry.inquiry)
                     );
 
+                  // A Report 2 approval already represented by its active checklist task
+                  // belongs to the same card. Keep separate approval cards for other cases.
+                  const standaloneApprovals = approvalQueue.filter(inquiry => {
+                    const id = String(normalizeInquiryId(inquiry.id));
+                    const represented = actionableTasks.some(({task, inquiry: row}) =>
+                      String(normalizeInquiryId(row.id)) === id &&
+                      task.title === "Fullfør kontrolliste for Rapport 2" &&
+                      task.on_hold !== true && report2ApprovalStates[id] === "awaiting_pm");
+                    return !represented || approvalStates[id] === "awaiting_pm";
+                  });
+                  const actionCount = actionableTasks.length + unansweredCustomerMessages.length + standaloneApprovals.length;
+
                   // PM_CORE_TASKS_V2
                   const unmatchedCoreTasks =
                     activeCoreTasks.length - actionableTasks.length;
@@ -6344,10 +6356,10 @@ if (from < earliestDate) {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="flex shrink-0 items-center gap-2" aria-label="Oppdragsstatus">
-                      <button type="button" title="Krever handling" aria-label={`Krever handling: ${coreTasksLoading ? "laster" : coreTasksError ? "utilgjengelig" : actionableTasks.length + unansweredCustomerMessages.length}`}
+                      <button type="button" title="Krever handling" aria-label={`Krever handling: ${coreTasksLoading ? "laster" : coreTasksError ? "utilgjengelig" : actionCount}`}
                         onClick={() => { setOverviewStatusFilter(null); setOverviewTopTab("actions"); document.getElementById("pm-top-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
-                        className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-black transition ${actionableTasks.length + unansweredCustomerMessages.length > 0 ? "border-red-500/60 bg-red-500/15 text-red-200 hover:bg-red-500/25" : "border-slate-700 bg-[#291915] text-slate-300 hover:border-slate-500"}`}>
-                        <AlertTriangle className="h-4 w-4" aria-hidden="true" /><span>{coreTasksLoading ? "…" : coreTasksError ? "—" : actionableTasks.length + unansweredCustomerMessages.length}</span>
+                        className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-black transition ${actionCount > 0 ? "border-red-500/60 bg-red-500/15 text-red-200 hover:bg-red-500/25" : "border-slate-700 bg-[#291915] text-slate-300 hover:border-slate-500"}`}>
+                        <AlertTriangle className="h-4 w-4" aria-hidden="true" /><span>{coreTasksLoading ? "…" : coreTasksError ? "—" : actionCount}</span>
                       </button>
                       <button type="button" title="Planlagte oppdrag i dag" aria-label={`Planlagte oppdrag i dag: ${todayItems.length}`} onClick={() => setOverviewDisplay("kalender")} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-700 bg-[#291915] px-3 text-xs font-black text-slate-200 transition hover:border-blue-400/50 hover:text-blue-200">
                         <CalendarDays className="h-4 w-4" aria-hidden="true" /><span>{todayItems.length}</span>
@@ -6387,28 +6399,6 @@ if (from < earliestDate) {
                   </div>
                 </section>
 
-                      {approvalQueue.length > 0 && (
-                        <section className="rounded-2xl border border-orange-400/50 bg-gradient-to-r from-[#4c2812] to-[#2b1a12] p-5 shadow-[0_12px_30px_rgba(251,146,60,0.12)]" aria-label="Rapporter som krever faglig godkjenning">
-                          <div className="mb-3 flex items-center gap-2">
-                            <AlertTriangle className="h-5 w-5 text-amber-300" />
-                            <h3 className="text-sm font-black text-white">{onBackToAdmin ? "Rapporter som venter på prosjektansvarlig" : "Rapporter som venter på din godkjenning"} ({approvalQueue.length})</h3>
-                          </div>
-                          <div className="space-y-2">
-                            {approvalQueue.map((inquiry) => (
-                              <div key={String(inquiry.id)} className={`relative isolate flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${onBackToAdmin ? "border-amber-500/20 bg-slate-950/40" : "border-red-500/60 bg-red-950/40"}`}>
-                                {!onBackToAdmin && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />}
-                                <div>
-                                  <p className="text-xs font-black text-white">Oppdrag #{inquiry.id} – {customerName(inquiry)}</p>
-                                  <p className="mt-1 text-[13px] text-amber-200">{(() => { const id = String(normalizeInquiryId(inquiry.id)); const pending = [approvalStates[id] === "awaiting_pm" ? "Rapport 1" : "", report2ApprovalStates[id] === "awaiting_pm" ? "Rapport 2" : ""].filter(Boolean).join(" og "); return onBackToAdmin ? `${pending} venter på prosjektansvarliges faglige kontroll.` : `${pending} er sendt fra administrator. Faglig godkjenning kreves.`; })()}</p>
-                                </div>
-                                <button type="button" onClick={() => openApproval(inquiry)} className="shrink-0 rounded-xl bg-[#ff951a] px-4 py-2.5 text-xs font-black text-slate-950 hover:bg-orange-400">
-                                  {onBackToAdmin ? "Se rapport (kun visning)" : "Åpne til godkjenning"} <ArrowUpRight className="ml-1 inline h-4 w-4" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </section>
-                      )}
                       {coreTasksError && (
   <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-200">
     Kunne ikke hente prosjektoppgaver: {coreTasksError}
@@ -6454,7 +6444,7 @@ if (from < earliestDate) {
                                   onClick={() => setOverviewTopTab("actions")}
                                   className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${overviewTopTab === "actions" ? "border border-amber-500/40 bg-amber-500/10 text-orange-300" : "border border-transparent text-slate-200 hover:bg-slate-900 hover:text-white"}`}>
                                   <AlertTriangle className="h-4 w-4" /> Krever handling
-                                  <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-xs text-red-300">{coreTasksLoading ? "…" : coreTasksError ? "—" : actionableTasks.length + unansweredCustomerMessages.length}</span>
+                                  <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-xs text-red-300">{coreTasksLoading ? "…" : coreTasksError ? "—" : actionCount}</span>
                                 </button>
                               </div>
                               {overviewTopTab === "upcoming" && (
@@ -6528,8 +6518,23 @@ if (from < earliestDate) {
                               </div>
                             </div>
                             <div role="tabpanel" hidden={overviewTopTab !== "actions"}>
-                              <p className="px-5 pt-4 text-[13px] text-slate-300">Oppgaver prosjektleder bør ta tak i nå.</p>
+                              <p className="px-5 pt-4 text-[13px] text-slate-300">Alle oppgaver og rapporter som krever prosjektansvarliges handling, samlet på ett sted.</p>
 <div className="grid grid-cols-1 items-start gap-4 p-4 sm:p-5 lg:grid-cols-2">
+                                {standaloneApprovals.map(inquiry => {
+                                  const id = String(normalizeInquiryId(inquiry.id));
+                                  const label = [approvalStates[id] === "awaiting_pm" ? "Rapport 1" : "", report2ApprovalStates[id] === "awaiting_pm" ? "Rapport 2" : ""].filter(Boolean).join(" og ");
+                                  return <article key={`approval-${id}`} className="relative isolate min-w-0 rounded-xl border border-red-500/60 bg-red-950/40 p-4 sm:p-5">
+                                    <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />
+                                    <div className="flex items-start gap-3">
+                                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-red-500/40 bg-red-500/10 text-red-300"><FileText className="h-5 w-5" /></div>
+                                      <div className="min-w-0 flex-1 space-y-3">
+                                        <div><p className="text-[11px] font-bold text-slate-400">SAK #{inquiry.id} · RAPPORTGODKJENNING</p><h4 className="mt-1 text-sm font-black text-white">{customerName(inquiry)}</h4><p className="mt-1 text-xs text-slate-300">{fullAddress(inquiry) || "Adresse ikke oppgitt"}</p></div>
+                                        <div className="rounded-xl border border-red-500/25 bg-slate-950/35 p-3"><p className="text-[11px] font-bold uppercase text-slate-400">Neste handling</p><p className="mt-1 text-sm font-bold text-white">Godkjenn eller returner {label}</p><p className="mt-1 text-xs text-slate-300">Rapporten venter på faglig kontroll.</p></div>
+                                        <div className="flex flex-wrap gap-2"><button type="button" onClick={() => openApproval(inquiry)} className="rounded-xl bg-red-700 px-4 py-2.5 text-xs font-black text-white hover:bg-red-600">{onBackToAdmin ? "Se rapport (kun visning)" : "Åpne til godkjenning"} <ArrowUpRight className="ml-1 inline h-4 w-4" /></button><button type="button" onClick={() => openInquiry(inquiry)} className="rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-bold text-slate-300">Åpne oppdrag →</button></div>
+                                      </div>
+                                    </div>
+                                  </article>;
+                                })}
                                 {unansweredCustomerMessages.map((pending) => {
                                   const inquiry = inquiries.find(
                                     (item) => normalizeInquiryId(item.id) === pending.inquiryId
@@ -6706,7 +6711,7 @@ if (from < earliestDate) {
                                   );
                                 })}
 
-                                {!coreTasksLoading && !coreTasksError && actionableTasks.length === 0 && (
+                                {!coreTasksLoading && !coreTasksError && actionCount === 0 && (
                                   <div className="col-span-full px-5 py-10 text-center">
                                     <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-500/70" />
                                     <p className="mt-3 text-xs font-bold text-slate-300">
