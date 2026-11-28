@@ -379,14 +379,14 @@ export default function AdminReportReview({
   const [completionReport, setCompletionReport] =
     useState<CompletionReportData | null>(null);
   const [completionDraft, setCompletionDraft] = useState("");
-  const [completionTab, setCompletionTab] = useState<"controls" | "photos" | "editor" | "history">("controls");
+
   const [completionEvidence, setCompletionEvidence] = useState<{completion: Record<string, unknown>; items: Record<string, unknown>[]; controls: Record<string, unknown>; photos: Record<string, unknown>[]; submissions?: {id:number; submitted_at:string; employee_id:number; snapshot: {completion: Record<string, unknown>; items: Record<string, unknown>[]; controls: Record<string, unknown>; photos: Record<string, unknown>[]; draft:string}}[]; workflow?: Record<string,unknown>} | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceRefresh, setEvidenceRefresh] = useState(0);
   const [submissionId, setSubmissionId] = useState<number|null>(null);
   useEffect(() => {
-    setCompletionTab("controls"); setSubmissionId(null);
+    setSubmissionId(null);
   }, [inquiryId, completionReport?.id]);
   useEffect(() => {
     if (!completionReport?.id) return;
@@ -1899,24 +1899,27 @@ export default function AdminReportReview({
             </div>
           )}
 
-          <nav role="tablist" aria-label="Utførelsesrapport" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {([["controls","Kontrolliste"],["photos","Bildedokumentasjon"],["editor","Admins sluttversjon"],["history","Godkjenningshistorikk"]] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={completionTab===key} onClick={()=>setCompletionTab(key)} className={`rounded-xl border px-4 py-3 text-xs font-bold ${completionTab===key?"border-cyan-400/60 bg-cyan-500/15 text-cyan-200":"border-slate-700 bg-slate-950 text-slate-300"}`}>{label}</button>)}
-          </nav>
-          {(completionTab==="controls" || completionTab==="photos" || completionTab==="history") && <section className="space-y-4 rounded-2xl border border-slate-700 bg-[#0b0f17] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-bold text-white">{completionTab==="controls"?"Registrert kontrollgrunnlag":completionTab==="photos"?"Registrert bildedokumentasjon":"Registrerte godkjenningshendelser"}</h2><button type="button" onClick={()=>setEvidenceRefresh(v=>v+1)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs">Oppdater grunnlag</button></div>
-            {evidenceLoading && <p role="status" className="text-xs text-slate-400">Henter dokumentasjon …</p>}
-            {evidenceError && <p role="alert" className="text-xs text-red-300">{evidenceError}</p>}
-            {completionEvidence && (() => {
+          <details key={`Prosjektansvarliges kontrolliste-${inquiryId}-${completionReport.id}`} className="group rounded-2xl border border-slate-700 bg-[#0b0f17]">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-cyan-400"/>
+              <span className="flex-1 text-sm font-bold">Prosjektansvarliges kontrolliste</span>
+              {completionEvidence && <span className="text-xs text-slate-400">{((completionEvidence.submissions || []).find(v=>v.id===submissionId)?.snapshot || completionEvidence.submissions?.[0]?.snapshot || completionEvidence).items.length}</span>}<span className="text-xs text-slate-500">punkter</span>
+              <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180"/>
+            </summary>
+            <div className="space-y-4 border-t border-slate-800 p-5">
+              {evidenceLoading && <p role="status" className="text-xs text-slate-400">Henter dokumentasjon …</p>}
+              {evidenceError && <p role="alert" className="text-xs text-red-300">{evidenceError}</p>}
+              <button type="button" onClick={()=>setEvidenceRefresh(v=>v+1)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs">Oppdater grunnlag</button>
+              {completionEvidence && (() => {
               const versions=completionEvidence.submissions || [];
               const selected=versions.find(v=>v.id===submissionId) || versions[0];
               const evidence=selected?.snapshot || completionEvidence;
               const str=(v:unknown)=>v===null||v===undefined||v===""?"Ikke registrert":String(v);
               const yes=(v:unknown)=>v===null||v===undefined?"Ikke registrert":Number(v)===1?"Ja":"Nei";
               const status=(v:unknown)=>({utfort:"Utført",delvis_utfort:"Delvis utført",ikke_utfort:"Ikke utført",utbedret:"Utbedret",delvis_utbedret:"Delvis utbedret",ikke_utbedret:"Ikke utbedret",erstattet:"Erstattet",ikke_vurdert:"Ikke vurdert"} as Record<string,string>)[String(v)] || str(v);
-              return <>
-                {completionTab!=="history" && <><p className={selected?"text-xs text-emerald-300":"rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200"}>{selected?"Arkivert innsending: "+selected.submitted_at+" · Ansatt-ID "+selected.employee_id:"Viser dagens lagrede arbeidsgrunnlag. Original innsending er ikke arkivert eller verifisert."}</p>
-                {versions.length>1 && <select aria-label="Velg original innsending" value={selected?.id || ""} onChange={e=>setSubmissionId(Number(e.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs">{versions.map(v=><option key={v.id} value={v.id}>{v.submitted_at} · Innsending #{v.id}</option>)}</select>}</>}
-                {completionTab==="controls" && <div className="space-y-4">
+
+                return <><p className={selected?"text-xs text-emerald-300":"rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200"}>{selected?"Arkivert innsending: "+selected.submitted_at+" · Ansatt-ID "+selected.employee_id:"Viser dagens lagrede arbeidsgrunnlag. Original innsending er ikke arkivert eller verifisert."}</p>
+                {versions.length>1 && <select aria-label="Velg original innsending" value={selected?.id || ""} onChange={e=>setSubmissionId(Number(e.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs">{versions.map(v=><option key={v.id} value={v.id}>{v.submitted_at} · Innsending #{v.id}</option>)}</select>}<div className="space-y-4">
                   <p className="text-xs text-slate-300">Utført: {str(evidence.completion.completed_at)} · Ansvarlig: {str(evidence.completion.completed_by_name)} · Sist endret: {str(evidence.completion.updated_at)}</p>
                   {evidence.items.length===0 && <p className="text-xs text-amber-200">Ingen kontrollpunkter registrert.</p>}
                   {evidence.items.map((item,i)=><article key={String(item.id||i)} className="space-y-2 rounded-xl border border-slate-700 p-4"><h3 className="font-bold">{str(item.title)}</h3><p className="text-xs text-slate-300">Utførelse: {status(item.item_status)} · Resultat: {status(item.result_status)} · TG: {str(item.result_tg)}</p><p className="whitespace-pre-wrap text-xs text-slate-300">Beskrivelse: {str(item.description)}</p><p className="whitespace-pre-wrap text-xs text-slate-300">Merknad: {str(item.comment)}</p><p className="text-[11px] text-slate-400">Sist endret: {str(item.updated_at)}</p></article>)}
@@ -1924,13 +1927,35 @@ export default function AdminReportReview({
                   {Object.keys(evidence.controls).length===0 ? <p className="text-xs text-amber-200">Sluttkontroll mangler.</p> : <div className="divide-y divide-slate-800">{[["agreed_scope_completed","Avtalt arbeidsomfang utført"],["visual_control_completed","Visuell kontroll"],["functional_control_completed","Funksjonskontroll"],["documentation_completed","Dokumentasjon"],["site_cleaned","Opprydding"],["deviations_found","Avvik"],["unforeseen_conditions","Uforutsette forhold"],["work_changed_from_offer","Endringer fra tilbud"],["further_action_recommended","Videre tiltak"]].map(([key,label])=><div key={key} className="flex justify-between gap-3 py-2 text-xs"><span>{label}</span><span>{key==="functional_control_completed" && Number(evidence.controls.functional_control_not_applicable)===1?"Ikke relevant":yes(evidence.controls[key])}</span></div>)}</div>}
                   {["deviations_details","unforeseen_conditions_details","work_changed_details","further_action_details"].map((key,i)=>evidence.controls[key]?<p key={key} className="whitespace-pre-wrap text-xs text-slate-300">{["Avviksmerknad","Uforutsette forhold","Endringer","Videre tiltak"][i]}: {str(evidence.controls[key])}</p>:null)}
                   {selected && <><h3 className="font-bold">Prosjektansvarliges innsendte rapporttekst</h3><p className="whitespace-pre-wrap text-sm text-slate-300">{selected.snapshot.draft}</p></>}
-                </div>}
-                {completionTab==="photos" && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{evidence.photos.filter(p=>p.photo_url).map(p=><article key={String(p.id)} className="overflow-hidden rounded-xl border border-slate-700"><a href={apiAssetUrl(String(p.photo_url))} target="_blank" rel="noopener noreferrer"><img loading="lazy" src={apiAssetUrl(String(p.photo_url))} alt={str(p.caption_text || "Dokumentasjonsbilde #"+p.id)} className="h-44 w-full object-contain bg-slate-950"/></a><div className="space-y-1 p-3 text-xs"><p>Bilde #{str(p.id)} · {({1:"Før",2:"Under",3:"Resultat"} as Record<number,string>)[Number(p.documentation_phase)]||"Uklassifisert"}</p><p>Kontrollpunkt: {str(evidence.items.find(i=>Number(i.id)===Number(p.work_completion_item_id))?.title || p.custom_point_title)}</p><p>{str(p.created_at)}</p><p>Opplastet av TLV-ansatt: {str(p.uploaded_by_employee_id)}</p><p>Originalfil: {str(p.original_filename)}</p><p>Kilde: {({camera:"Kamera",gallery:"Bildebibliotek",project:"Prosjektbilde",audio:"Lyd",unknown:"Ukjent"} as Record<string,string>)[String(p.upload_source)] || str(p.upload_source)}</p>{Boolean(p.source_photo_id) && <p>Originalbilde #{str(p.source_photo_id)}</p>}<details className="text-slate-400"><summary>SHA256</summary><p className="break-all">{str(p.file_sha256)}</p></details>{Boolean(p.caption_text) && <p>{String(p.caption_text)}</p>}</div></article>)}{!evidence.photos.some(p=>p.photo_url) && <p className="text-xs text-amber-200">Ingen bilder knyttet til dette arbeidsgrunnlaget.</p>}</div>}
-                {completionTab==="history" && <div className="space-y-2 text-xs">{[["submitted_at","Sendt til faglig godkjenning"],["review_opened_at","Åpnet av prosjektansvarlig"],["review_confirmed_at","Gjennomgang bekreftet"],["returned_at","Returnert"],["approved_at","Godkjent"],["published_at","Publisert"]].map(([key,label])=>completionEvidence.workflow?.[key]?<p key={key}>{label}: {str(completionEvidence.workflow[key])}</p>:null)}{Boolean(completionEvidence.workflow?.return_comment) && <p className="whitespace-pre-wrap text-amber-200">Returkommentar: {str(completionEvidence.workflow?.return_comment)}</p>}<p className="text-slate-400">Arkiverte originalinnsendinger: {versions.length}. Viser tilgjengelige hendelser fra gjeldende arbeidsflyt, ikke en komplett revisjonslogg.</p></div>}
-              </>;
-            })()}
-          </section>}
-          <section hidden={completionTab !== "editor"} className={completionTab === "editor" ? "grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(460px,0.95fr)]" : "hidden"}>
+                </div></>;
+              })()}
+            </div>
+          </details>
+          <details key={`Bildedokumentasjon-${inquiryId}-${completionReport.id}`} className="group rounded-2xl border border-slate-700 bg-[#0b0f17]">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
+              <ImageIcon className="h-4 w-4 shrink-0 text-cyan-400"/>
+              <span className="flex-1 text-sm font-bold">Bildedokumentasjon</span>
+              {completionEvidence && <span className="text-xs text-slate-400">{((completionEvidence.submissions || []).find(v=>v.id===submissionId)?.snapshot || completionEvidence.submissions?.[0]?.snapshot || completionEvidence).photos.filter(p=>p.photo_url).length}</span>}<span className="text-xs text-slate-500">bilder</span>
+              <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180"/>
+            </summary>
+            <div className="space-y-4 border-t border-slate-800 p-5">
+              {evidenceLoading && <p role="status" className="text-xs text-slate-400">Henter dokumentasjon …</p>}
+              {evidenceError && <p role="alert" className="text-xs text-red-300">{evidenceError}</p>}
+              <button type="button" onClick={()=>setEvidenceRefresh(v=>v+1)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs">Oppdater grunnlag</button>
+              {completionEvidence && (() => {
+              const versions=completionEvidence.submissions || [];
+              const selected=versions.find(v=>v.id===submissionId) || versions[0];
+              const evidence=selected?.snapshot || completionEvidence;
+              const str=(v:unknown)=>v===null||v===undefined||v===""?"Ikke registrert":String(v);
+              const yes=(v:unknown)=>v===null||v===undefined?"Ikke registrert":Number(v)===1?"Ja":"Nei";
+              const status=(v:unknown)=>({utfort:"Utført",delvis_utfort:"Delvis utført",ikke_utfort:"Ikke utført",utbedret:"Utbedret",delvis_utbedret:"Delvis utbedret",ikke_utbedret:"Ikke utbedret",erstattet:"Erstattet",ikke_vurdert:"Ikke vurdert"} as Record<string,string>)[String(v)] || str(v);
+
+                return <><p className={selected?"text-xs text-emerald-300":"rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200"}>{selected?"Arkivert innsending: "+selected.submitted_at+" · Ansatt-ID "+selected.employee_id:"Viser dagens lagrede arbeidsgrunnlag. Original innsending er ikke arkivert eller verifisert."}</p>
+                {versions.length>1 && <select aria-label="Velg original innsending" value={selected?.id || ""} onChange={e=>setSubmissionId(Number(e.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs">{versions.map(v=><option key={v.id} value={v.id}>{v.submitted_at} · Innsending #{v.id}</option>)}</select>}<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{evidence.photos.filter(p=>p.photo_url).map(p=><article key={String(p.id)} className="overflow-hidden rounded-xl border border-slate-700"><a href={apiAssetUrl(String(p.photo_url))} target="_blank" rel="noopener noreferrer"><img loading="lazy" src={apiAssetUrl(String(p.photo_url))} alt={str(p.caption_text || "Dokumentasjonsbilde #"+p.id)} className="h-44 w-full object-contain bg-slate-950"/></a><div className="space-y-1 p-3 text-xs"><p>Bilde #{str(p.id)} · {({1:"Før",2:"Under",3:"Resultat"} as Record<number,string>)[Number(p.documentation_phase)]||"Uklassifisert"}</p><p>Kontrollpunkt: {str(evidence.items.find(i=>Number(i.id)===Number(p.work_completion_item_id))?.title || p.custom_point_title)}</p><p>{str(p.created_at)}</p><p>Opplastet av TLV-ansatt: {str(p.uploaded_by_employee_id)}</p><p>Originalfil: {str(p.original_filename)}</p><p>Kilde: {({camera:"Kamera",gallery:"Bildebibliotek",project:"Prosjektbilde",audio:"Lyd",unknown:"Ukjent"} as Record<string,string>)[String(p.upload_source)] || str(p.upload_source)}</p>{Boolean(p.source_photo_id) && <p>Originalbilde #{str(p.source_photo_id)}</p>}<details className="text-slate-400"><summary>SHA256</summary><p className="break-all">{str(p.file_sha256)}</p></details>{Boolean(p.caption_text) && <p>{String(p.caption_text)}</p>}</div></article>)}{!evidence.photos.some(p=>p.photo_url) && <p className="text-xs text-amber-200">Ingen bilder knyttet til dette arbeidsgrunnlaget.</p>}</div></>;
+              })()}
+            </div>
+          </details>
+          <section className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(460px,0.95fr)]">
             <div className="space-y-4">
               <section className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0b0f17]">
                 <div className="border-b border-slate-800 px-5 py-4">
@@ -2014,14 +2039,31 @@ export default function AdminReportReview({
             </aside>
           </section>
 
-          <div hidden={completionTab !== "editor" && completionTab !== "history"}>
+          <details key={`Godkjenningshistorikk-${inquiryId}-${completionReport.id}`} className="group rounded-2xl border border-slate-700 bg-[#0b0f17]">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-cyan-400"/>
+              <span className="flex-1 text-sm font-bold">Godkjenningshistorikk</span>
+              
+              <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180"/>
+            </summary>
+            <div className="space-y-4 border-t border-slate-800 p-5">
+              {evidenceLoading && <p role="status" className="text-xs text-slate-400">Henter dokumentasjon …</p>}
+              {evidenceError && <p role="alert" className="text-xs text-red-300">{evidenceError}</p>}
+              <button type="button" onClick={()=>setEvidenceRefresh(v=>v+1)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs">Oppdater grunnlag</button>
+              {completionEvidence && (() => {
+              const versions=completionEvidence.submissions || [];
+              const str=(v:unknown)=>v===null||v===undefined||v===""?"Ikke registrert":String(v);
+
+                return <><div className="space-y-2 text-xs">{[["submitted_at","Sendt til faglig godkjenning"],["review_opened_at","Åpnet av prosjektansvarlig"],["review_confirmed_at","Gjennomgang bekreftet"],["returned_at","Returnert"],["approved_at","Godkjent"],["published_at","Publisert"]].map(([key,label])=>completionEvidence.workflow?.[key]?<p key={key}>{label}: {str(completionEvidence.workflow[key])}</p>:null)}{Boolean(completionEvidence.workflow?.return_comment) && <p className="whitespace-pre-wrap text-amber-200">Returkommentar: {str(completionEvidence.workflow?.return_comment)}</p>}<p className="text-slate-400">Arkiverte originalinnsendinger: {versions.length}. Viser tilgjengelige hendelser fra gjeldende arbeidsflyt, ikke en komplett revisjonslogg.</p></div></>;
+              })()}
+            </div>
+          </details>
+
           <ReportApprovalWorkflow key={`rapport2-${completionReport.id}`} reportType="rapport2" inquiryId={inquiryId} reportId={completionReport.id}
             dirty={completionSaving || completionPdfBusy || completionDraft.trim() !== (completionReport.admin_final || "").trim()}
             pdfUrl={completionReport.pdf_url}
             onState={setCompletionWorkflowState}
             onUpdated={() => { void loadReviewData(); onChanged?.(); }} />
-
-          </div>
           {completionReport.status !== "publisert" ? (
             <section className="rounded-2xl border border-slate-700 bg-slate-950 p-4">
               <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
