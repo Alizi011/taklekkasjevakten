@@ -379,6 +379,38 @@ export default function AdminReportReview({
   const [completionReport, setCompletionReport] =
     useState<CompletionReportData | null>(null);
   const [completionDraft, setCompletionDraft] = useState("");
+  const [pmProposals,setPmProposals]=useState<{id:number;employee_name:string;created_at:string;original_text:string;proposed_text:string;comment:string;excluded_photo_ids:string;photos:{id:number;original_filename:string;mime_type:string}[]}[]>([]);
+  const [pmProposalError,setPmProposalError]=useState("");
+  const [pmProposalPhotoUrls,setPmProposalPhotoUrls]=useState<Record<number,string>>({});
+  useEffect(()=>{
+    setPmProposals([]);setPmProposalError("");setPmProposalPhotoUrls({});
+    if(!completionReport?.id)return;
+    const controller=new AbortController();
+    const urls:string[]=[];
+    const body={inquiry_id:inquiryId,report_id:completionReport.id};
+    void (async()=>{
+      try{
+        const res=await fetch(apiUrl("/project_manager_report2_proposals.php"),{method:"POST",credentials:"include",cache:"no-store",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({...body,action:"status"})});
+        const data=await res.json();
+        if(!res.ok||!data.success)throw Error(data.message||"Kunne ikke hente endringsforslag.");
+        if(controller.signal.aborted)return;
+        setPmProposals(Array.isArray(data.proposals)?data.proposals:[]);
+        const latest=data.proposals?.[0];
+        for(const photo of latest?.photos||[]){
+          try{
+            const file=await fetch(apiUrl("/project_manager_report2_proposals.php"),{method:"POST",credentials:"include",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({...body,action:"proposal_admin_photo",photo_id:photo.id})});
+            if(!file.ok)throw Error("Kunne ikke hente bilde "+photo.id);
+            const blob=await file.blob();
+            if(!blob.type.startsWith("image/"))throw Error("Ugyldig bildefil.");
+            if(controller.signal.aborted)return;
+            const url=URL.createObjectURL(blob);urls.push(url);
+            setPmProposalPhotoUrls(old=>({...old,[photo.id]:url}));
+          }catch(e){if(!controller.signal.aborted)setPmProposalError(e instanceof Error?e.message:"Kunne ikke hente bilde.");}
+        }
+      }catch(e){if(!controller.signal.aborted)setPmProposalError(e instanceof Error?e.message:"Kunne ikke hente endringsforslag.");}
+    })();
+    return ()=>{controller.abort();urls.forEach(u=>URL.revokeObjectURL(u));};
+  },[inquiryId,completionReport?.id,completionReport?.updated_at]);
 
   const [completionEvidence, setCompletionEvidence] = useState<{completion: Record<string, unknown>; items: Record<string, unknown>[]; controls: Record<string, unknown>; photos: Record<string, unknown>[]; submissions?: {id:number; submitted_at:string; employee_id:number; snapshot: {completion: Record<string, unknown>; items: Record<string, unknown>[]; controls: Record<string, unknown>; photos: Record<string, unknown>[]; draft:string}}[]; workflow?: Record<string,unknown>} | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
@@ -1899,6 +1931,20 @@ export default function AdminReportReview({
             </div>
           )}
 
+          {pmProposalError && <p role="alert" className="text-xs text-amber-200">{pmProposalError}</p>}
+          {pmProposals.length>0 && <section className="rounded-2xl border border-amber-500/35 bg-[#0b0f17] p-5 space-y-3">
+            <h3 className="text-sm font-bold text-amber-200">Endringsforslag fra prosjektansvarlig</h3>
+            {pmProposals.map((proposal,index)=><details key={proposal.id} open={index===0?true:undefined} className="rounded-xl border border-slate-700 p-3">
+              <summary className="cursor-pointer text-sm font-bold">Forslag #{proposal.id} · {proposal.employee_name} · {proposal.created_at}</summary>
+              <p className="mt-3 whitespace-pre-wrap text-sm">{proposal.comment||"Ingen separat kommentar."}</p>
+              <details className="mt-3"><summary className="cursor-pointer text-xs font-bold">Foreslått rapporttekst</summary><p className="mt-2 whitespace-pre-wrap text-sm text-slate-200">{proposal.proposed_text}</p></details>
+              <details className="mt-3"><summary className="cursor-pointer text-xs">Opprinnelig rapporttekst</summary><p className="mt-2 whitespace-pre-wrap text-xs">{proposal.original_text}</p></details>
+              {index===0 && completionEditable && <button type="button" onClick={()=>{if(completionDraft!==proposal.proposed_text && window.confirm("Bruk foreslått tekst som redigerbart utkast? Ulagret tekst erstattes."))setCompletionDraft(proposal.proposed_text);}} className="mt-3 rounded-lg border border-cyan-400/40 px-3 py-2 text-xs font-bold">Bruk foreslått tekst i utkast</button>}
+              <p className="mt-3 text-xs text-slate-300">Foreslått utelatt (bilde-ID): {proposal.excluded_photo_ids==="[]"?"Ingen":proposal.excluded_photo_ids}</p>
+              {proposal.photos.length>0 && <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">{proposal.photos.map(photo=><div key={photo.id} className="rounded-lg border border-slate-700 p-2">{pmProposalPhotoUrls[photo.id]?<a href={pmProposalPhotoUrls[photo.id]} target="_blank" rel="noreferrer"><img src={pmProposalPhotoUrls[photo.id]} alt={photo.original_filename} className="h-32 w-full object-contain"/></a>:<p className="text-xs">Bilde #{photo.id} · ikke forhåndsvist</p>}<p className="break-all text-xs">{photo.original_filename}</p>{pmProposalPhotoUrls[photo.id]&&<a href={pmProposalPhotoUrls[photo.id]} download={photo.original_filename} className="text-xs text-cyan-300 underline">Lagre bildefil</a>}</div>)}</div>}
+              <p className="mt-3 text-xs text-slate-400">Forslaget er arkivert. Rapport og bildevalg endres ikke automatisk.</p>
+            </details>)}
+          </section>}
           <details key={`Prosjektansvarliges kontrolliste-${inquiryId}-${completionReport.id}`} className="group rounded-2xl border border-slate-700 bg-[#0b0f17]">
             <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-cyan-400"/>
