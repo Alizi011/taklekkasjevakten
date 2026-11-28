@@ -6519,18 +6519,18 @@ if (from < earliestDate) {
                             </div>
                             <div role="tabpanel" hidden={overviewTopTab !== "actions"}>
                               <p className="px-5 pt-4 text-[13px] text-slate-300">Alle oppgaver og rapporter som krever prosjektansvarliges handling, samlet på ett sted.</p>
-<div className="grid grid-cols-1 items-start gap-4 p-4 sm:p-5 lg:grid-cols-2">
+<div className="grid grid-cols-1 items-stretch gap-4 p-4 sm:p-5 lg:grid-cols-2">
                                 {standaloneApprovals.map(inquiry => {
                                   const id = String(normalizeInquiryId(inquiry.id));
                                   const label = [approvalStates[id] === "awaiting_pm" ? "Rapport 1" : "", report2ApprovalStates[id] === "awaiting_pm" ? "Rapport 2" : ""].filter(Boolean).join(" og ");
-                                  return <article key={`approval-${id}`} className="relative isolate min-w-0 rounded-xl border border-red-500/60 bg-red-950/40 p-4 sm:p-5">
+                                  return <article key={`approval-${id}`} className="relative isolate flex h-full min-w-0 flex-col rounded-xl border border-red-500/60 bg-red-950/40 p-4 sm:p-5">
                                     <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />
-                                    <div className="flex items-start gap-3">
-                                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-red-500/40 bg-red-500/10 text-red-300"><FileText className="h-5 w-5" /></div>
-                                      <div className="min-w-0 flex-1 space-y-3">
-                                        <div><p className="text-[11px] font-bold text-slate-400">SAK #{inquiry.id} · RAPPORTGODKJENNING</p><h4 className="mt-1 text-sm font-black text-white">{customerName(inquiry)}</h4><p className="mt-1 text-xs text-slate-300">{fullAddress(inquiry) || "Adresse ikke oppgitt"}</p></div>
-                                        <div className="rounded-xl border border-red-500/25 bg-slate-950/35 p-3"><p className="text-[11px] font-bold uppercase text-slate-400">Neste handling</p><p className="mt-1 text-sm font-bold text-white">Godkjenn eller returner {label}</p><p className="mt-1 text-xs text-slate-300">Rapporten venter på faglig kontroll.</p></div>
-                                        <div className="flex flex-wrap gap-2"><button type="button" onClick={() => openApproval(inquiry)} className="rounded-xl bg-red-700 px-4 py-2.5 text-xs font-black text-white hover:bg-red-600">{onBackToAdmin ? "Se rapport (kun visning)" : "Åpne til godkjenning"} <ArrowUpRight className="ml-1 inline h-4 w-4" /></button><button type="button" onClick={() => openInquiry(inquiry)} className="rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-bold text-slate-300">Åpne oppdrag →</button></div>
+                                    <div className="flex flex-1 items-start gap-3">
+                                      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-red-500/40 bg-red-500/10 text-red-300"><FileText className="h-5 w-5" /></div>
+                                      <div className="flex min-w-0 flex-1 flex-col self-stretch gap-3">
+                                        <div className="min-h-[76px]"><p className="text-xs font-black uppercase tracking-wider text-slate-300">SAK #{inquiry.id} · RAPPORTGODKJENNING</p><h4 className="mt-1 text-sm font-black text-white">{customerName(inquiry)}</h4><p className="mt-1 text-xs text-slate-300">{fullAddress(inquiry) || "Adresse ikke oppgitt"}</p></div>
+                                        <div className="min-h-[104px] rounded-xl border border-red-500/25 bg-slate-950/35 px-4 py-3"><p className="text-[11px] font-bold uppercase text-slate-400">Neste handling</p><p className="mt-1 text-xs font-black text-slate-200">Godkjenn eller returner {label}</p><p className="mt-1 text-xs text-slate-300">Rapporten venter på faglig kontroll.</p></div>
+                                        <div className="mt-auto grid gap-2 pt-1"><button type="button" onClick={() => openApproval(inquiry)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-3 py-2.5 text-center text-xs font-black text-white hover:bg-red-600">{onBackToAdmin ? "Se rapport (kun visning)" : "Åpne til godkjenning"} <ArrowUpRight className="ml-1 inline h-4 w-4" /></button><button type="button" onClick={() => openInquiry(inquiry)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/40 px-3 py-2.5 text-xs font-black text-slate-300 hover:text-white">Åpne oppdrag →</button></div>
                                       </div>
                                     </div>
                                   </article>;
@@ -6541,7 +6541,7 @@ if (from < earliestDate) {
                                   );
                                   if (!inquiry) return null;
                                   return (
-                                    <article key={`customer-reply-${pending.inquiryId}-${pending.threadId}`} className="relative isolate min-w-0 rounded-xl border border-red-500/60 bg-red-950/40 p-4 sm:p-5">
+                                    <article key={`customer-reply-${pending.inquiryId}-${pending.threadId}`} className="relative isolate flex h-full min-w-0 flex-col rounded-xl border border-red-500/60 bg-red-950/40 p-4 sm:p-5">
                                       <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />
                                       <p className="text-xs font-black uppercase tracking-wider text-red-300">
                                         Sak #{pending.inquiryId} · Samtale #{pending.threadId} krever svar
@@ -6556,7 +6556,7 @@ if (from < earliestDate) {
                                         onClick={() => {
                                           setView("meldinger");
                                         }}
-                                        className="mt-3 inline-flex items-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 text-xs font-black text-white hover:bg-red-600"
+                                        className="mt-auto inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-3 py-2.5 text-xs font-black text-white hover:bg-red-600"
                                       >
                                         Åpne kundemeldinger <ArrowUpRight className="h-3.5 w-3.5" />
                                       </button>
@@ -6573,18 +6573,18 @@ if (from < earliestDate) {
                                   return (
                                     <article
                                       key={task.id}
-                                      className={`relative isolate min-w-0 rounded-xl border p-4 sm:p-5 ${task.on_hold === true ? "border-amber-500/40 bg-amber-950/20" : "border-red-500/60 bg-red-950/40"}`}
+                                      className={`relative isolate flex h-full min-w-0 flex-col rounded-xl border p-4 sm:p-5 ${task.on_hold === true ? "border-amber-500/40 bg-amber-950/20" : "border-red-500/60 bg-red-950/40"}`}
                                     >
                                       {task.on_hold !== true && <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 rounded-xl border-2 border-red-400/80 motion-safe:animate-pulse" />}
-                                      <div className="flex items-start gap-4">
+                                      <div className="flex flex-1 items-start gap-3">
                                         <div
                                           className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl border ${task.on_hold === true ? tone.iconClass : "border-red-500/40 bg-red-500/10 text-red-300"}`}
                                         >
                                           <ActionIcon className="h-5 w-5" />
                                         </div>
 
-                                        <div className="min-w-0 flex-1">
-                                          <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="flex min-w-0 flex-1 flex-col self-stretch gap-3">
+                                          <div className="flex min-h-[76px] flex-wrap items-start justify-between gap-2">
                                             <div className="min-w-0">
                                               <p className="text-xs font-black uppercase tracking-wider text-slate-300">
                                                 Sak #{inquiry.id} · {task.offer_number ? `Tilbud ${task.offer_number}` : `Oppgave #${task.id}`}
@@ -6609,7 +6609,7 @@ if (from < earliestDate) {
     På vent – videre arbeid avventer administratorens gjenopptakelse.
   </div>
 )}
-<div className={`mt-4 rounded-xl border bg-slate-950/35 px-4 py-3 ${task.on_hold === true ? "border-slate-800" : "border-red-500/25"}`}>
+<div className={`min-h-[104px] rounded-xl border bg-slate-950/35 px-4 py-3 ${task.on_hold === true ? "border-slate-800" : "border-red-500/25"}`}>
                                             <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
                                               Neste handling
                                             </p>
@@ -6636,7 +6636,7 @@ if (from < earliestDate) {
                                             </p>
                                           </div>
 
-                                          <div className="mt-4 flex flex-wrap items-center gap-2">
+                                          <div className="mt-auto grid gap-2 pt-1">
                                             <button
                                               type="button"
                                               onClick={() => {
@@ -6669,7 +6669,7 @@ if (from < earliestDate) {
                                                     openInquiry(inquiry);
                                                   }
                                                }}
-                                              disabled={task.on_hold === true} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black transition disabled:cursor-not-allowed disabled:opacity-40 ${task.on_hold === true ? "bg-amber-500 text-slate-950" : "bg-red-700 text-white hover:bg-red-600"}`}
+                                              disabled={task.on_hold === true} className={`inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-center text-xs font-black transition disabled:cursor-not-allowed disabled:opacity-40 ${task.on_hold === true ? "bg-amber-500 text-slate-950" : "bg-red-700 text-white hover:bg-red-600"}`}
                                             >
                                               {task.on_hold === true ? "Oppdrag på vent" : nextAction}
                                               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -6678,7 +6678,7 @@ if (from < earliestDate) {
                                             <button
                                               type="button"
                                               onClick={() => openInquiry(inquiry)}
-                                              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950/40 px-4 py-2.5 text-xs font-black text-slate-300 transition hover:border-slate-600 hover:text-white"
+                                              className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/40 px-3 py-2.5 text-xs font-black text-slate-300 transition hover:border-slate-600 hover:text-white"
                                             >
                                               Åpne oppdrag
                                               <ChevronRight className="h-3.5 w-3.5" />
