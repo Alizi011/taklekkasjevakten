@@ -175,6 +175,7 @@ export default function ServiceCompletionWorkspace({
 
   const [completion, setCompletion] = useState<CompletionData | null>(null);
   const [items, setItems] = useState<WorkItem[]>([]);
+  const [legacyItems, setLegacyItems] = useState<WorkItem[]>([]);
   const [controls, setControls] = useState<Controls>({});
   const [generalComment, setGeneralComment] = useState("");
   const [warrantyNotes, setWarrantyNotes] = useState("");
@@ -340,9 +341,10 @@ export default function ServiceCompletionWorkspace({
       // Historical direct work must include the agreed offer scope, even when
       // an older generic work item exists. Keep its ID and documentation intact.
       const titleKey = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("nb-NO");
-      const mergedItems = historical && direct
-        ? [...savedItems, ...fallbackItems.filter(item => !savedItems.some(saved => titleKey(saved.title) === titleKey(item.title)))]
-        : savedItems.length > 0 ? savedItems : fallbackItems;
+      const separated = historical && direct;
+      const previous = separated ? savedItems.filter(saved => !fallbackItems.some(item=>titleKey(saved.title)===titleKey(item.title))) : [];
+      setLegacyItems(previous);
+      const mergedItems = separated ? fallbackItems.map(item=>savedItems.find(saved=>titleKey(saved.title)===titleKey(item.title)) || item) : savedItems.length > 0 ? savedItems : fallbackItems;
       setItems(mergedItems);
       setControls(data.controls || {});
       setGeneralComment(data.completion?.additional_work || "");
@@ -578,7 +580,7 @@ export default function ServiceCompletionWorkspace({
         action: "save_items",
           ...(historical ? { historical: true } : {}),
         completion_id: completionId,
-        items: items.map((rawItem, index) => {
+        items: [...items,...legacyItems].map((rawItem, index) => {
           const normalized = normalizeItem(rawItem);
           return {
             source_checklist_item_id:
@@ -845,7 +847,7 @@ export default function ServiceCompletionWorkspace({
           action: "save_items",
           ...(historical ? { historical: true } : {}),
           completion_id: completionId,
-          items: items.map((rawItem, index) => {
+          items: [...items,...legacyItems].map((rawItem, index) => {
             const item = normalizeItem(rawItem);
 
             return {
@@ -1081,7 +1083,7 @@ export default function ServiceCompletionWorkspace({
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                  {direct ? "Tiltak fra akseptert tilbud og tidligere dokumentasjon" : "Tiltak fra rapporten"}
+                  {direct ? "Tiltak fra akseptert tilbud" : "Tiltak fra rapporten"}
                 </p>
                 <p className="mt-1 text-[10px] text-slate-600">
                   Åpne et tidligere punkt når som helst for å endre registreringen.
@@ -1588,6 +1590,7 @@ export default function ServiceCompletionWorkspace({
             </div>
           </div>
 
+          {legacyItems.length > 0 && <details className="rounded-xl border border-slate-700 p-4"><summary className="cursor-pointer text-xs font-bold text-slate-300">Tidligere registreringer ({legacyItems.length}) – beholdt som dokumentasjon</summary><p className="mt-2 text-xs text-slate-400">Disse punktene inngår ikke i fremdriften for det aksepterte tilbudet. Tidligere vurderinger er ikke automatisk overført.</p>{legacyItems.map(item=><div key={item.id||item.title} className="mt-3 border-t border-slate-700 pt-2 text-xs"><p className="font-bold">{item.title}</p><p>{itemStatusLabel(item)} · {item.result_status} · {item.result_tg}</p>{item.comment && <p className="mt-1">{item.comment}</p>}{documentationForItem(item).filter(doc=>doc.photo_url).map(doc=><a key={doc.id} href={apiAssetUrl(doc.photo_url!)} target="_blank" rel="noreferrer" className="mt-2 mr-2 inline-block text-cyan-300 underline">Bilde #{doc.id}</a>)}</div>)}</details>}
           {allItemsAssessed && (
             <div className="space-y-4 rounded-2xl border border-blue-500/20 bg-blue-500/[0.025] p-4 sm:p-5">
               <div>
