@@ -2921,19 +2921,22 @@ export default function CustomerDashboard({
     : actualWork?.work_type === "varig_utbedring" || oralScope === "varig_utbedring" ? "Utbedring" : "Servicearbeid";
   const actualDateLabel = (value: string | null | undefined) => value ? String(value).split("-").reverse().join(".") : "";
   const oralDateLabel = actualDateLabel(actualProgress?.phone_acceptance?.accepted_on);
-  const factualNextTitle = completionReportPublished && reportPublished ? "Dokumentasjonen er klar"
+  // Actual completion takes priority over obsolete agreement prompts.
+  const completedWorkNoAgreement = Boolean(actualWorkLabel || completionReportPublished);
+  const skipAgreementForWork = completedWorkNoAgreement || oralFollowup;
+  const factualNextTitle = completionReportPublished ? "Arbeidet er utført og dokumentert"
     : actualWorkLabel ? "Avventer sluttdokumentasjon"
-    : oralFollowup && !followupOfferReady ? "Videre arbeid er avtalt"
+    : oralFollowup ? "Videre arbeid er avtalt muntlig"
     : actualLeakDate && !reportPublished ? "Avventer Rapport 1"
     : oralInitial && !actualLeakDate && !reportPublished ? "Avventer gjennomføring"
     : "";
-  const factualNextText = completionReportPublished && reportPublished ? "Rapportene er tilgjengelige under Dokumenter."
+  const factualNextText = completionReportPublished ? "Arbeidet er gjennomført. Utførelsesrapporten er tilgjengelig under Dokumenter."
     : actualWorkLabel ? "Arbeidet er gjennomført. " + (completionReportPublished ? "Rapport 2 er tilgjengelig." : "Prosjektansvarlig følger opp utførelsesrapporten.") + (!reportPublished && actualLeakDate ? " Rapport 1 avventer også publisering." : "")
     : oralFollowup ? "Prosjektansvarlig følger opp videre arbeid og dokumentasjon."
     : actualLeakDate && !reportPublished ? (actualProgress?.report_approved ? "Rapporten er godkjent og avventer publisering." : "Rapporten kvalitetssikres før publisering.")
     : oralInitial ? "Oppdraget er avtalt muntlig. Prosjektansvarlig følger opp gjennomføringen." : "";
-  const showFactualNext = factualTimeline && Boolean(factualNextTitle) && !followupOfferReady && !(followupOfferAccepted || acceptedDirectFixedOffer);
-  const documentedHistoricalWork = showFactualNext && Boolean(reportPublished && completionReportPublished);
+  const showFactualNext = Boolean(factualNextTitle) && (skipAgreementForWork || (factualTimeline && !followupOfferReady && !(followupOfferAccepted || acceptedDirectFixedOffer)));
+  const documentedHistoricalWork = showFactualNext && completionReportPublished;
   type Milestone = { title: string; detail: string; state: "done" | "current" | "pending" };
   const phaseOne: Milestone[] = [
     { title: "Bestilling mottatt", detail: "Oppdrag registrert", state: "done" },
@@ -3995,7 +3998,7 @@ export default function CustomerDashboard({
                   )}
                   {offerError && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-xs text-red-200">{offerError}</div>}
                   {offerMessage && <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-200">{offerMessage}</div>}
-                  {offersTab === "appointments" && acceptedDirectFixedOffer && !followupOfferAccepted && (
+                  {offersTab === "appointments" && !skipAgreementForWork && acceptedDirectFixedOffer && !followupOfferAccepted && (
                     <CustomerAgreementSchedule
                       inquiryId={Number(inq.id)}
                       sessionToken={previewMode ? "" : (window.localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY) || "")}
@@ -4114,7 +4117,9 @@ export default function CustomerDashboard({
 
               {customerPortalView === "schedule" && (
                 <div className="mt-6">
-                  {followupSchedule ? (
+                  {completedWorkNoAgreement ? (
+                    <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-5"><h3 className="font-bold text-emerald-300">{actualWorkLabel || "Arbeidet er gjennomført"}</h3><p className="mt-2 text-xs text-slate-300">{completionReportPublished ? "Utførelsesrapporten er tilgjengelig under Dokumenter." : "Prosjektansvarlig følger opp sluttdokumentasjonen."}</p>{completionReportPublished && <button type="button" onClick={handleDownloadCompletionReport} className="mt-3 rounded-lg border border-emerald-500/30 px-3 py-2 text-xs font-bold text-emerald-200">Åpne Rapport 2</button>}</div>
+                  ) : followupSchedule ? (
                     <div className="rounded-2xl border border-cyan-500/25 bg-cyan-500/[0.04] p-5 md:p-6">
                       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                         <div>
@@ -4149,7 +4154,7 @@ export default function CustomerDashboard({
                         </div>
                       </div>
 
-                      {initialSchedulePending && (
+                      {initialSchedulePending && !skipAgreementForWork && (
                         <div className="mt-5 border-t border-slate-800 pt-5">
                           {!initialOfferAccepted && (
                             <p className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-[10px] text-amber-100/80">
@@ -4636,7 +4641,7 @@ export default function CustomerDashboard({
           </div>
           )}
               <div className="mt-0 min-w-0">
-                          {followupOfferAccepted && !simplifiedBusinessOrder && (
+                          {!skipAgreementForWork && followupOfferAccepted && !simplifiedBusinessOrder && (
             <CustomerFollowupTimeline
               inquiryId={Number(inq.id)}
               sessionToken={previewMode ? "" : (window.localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY) || "")}
@@ -4707,7 +4712,7 @@ export default function CustomerDashboard({
                   {completionReportPublished && !documentedHistoricalWork && <button type="button" onClick={handleDownloadCompletionReport} className="mt-3 flex items-center gap-2 text-xs font-bold text-cyan-300"><FileText className="h-4 w-4"/>Åpne utførelsesrapport (PDF)</button>}
                 </div>
               )}
-              {(followupOfferAccepted || acceptedDirectFixedOffer) ? (
+              {!skipAgreementForWork && (followupOfferAccepted || acceptedDirectFixedOffer) ? (
                 <CustomerAgreementSchedule
                   inquiryId={Number(inq.id)}
                   sessionToken={previewMode ? "" : (window.localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY) || "")}
@@ -4734,7 +4739,7 @@ export default function CustomerDashboard({
                 </div>
               ) : null}
 
-              {(followupOfferAccepted || acceptedDirectFixedOffer) && customerStartDateApproved && !simplifiedBusinessOrder && (
+              {!skipAgreementForWork && (followupOfferAccepted || acceptedDirectFixedOffer) && customerStartDateApproved && !simplifiedBusinessOrder && (
                 <div className="mt-5 rounded-2xl border border-amber-500/40 bg-amber-500/[0.06] p-4">
                   <div className="flex items-center gap-3">
                     <FileText className="h-6 w-6 text-amber-400" />
@@ -7056,7 +7061,7 @@ export default function CustomerDashboard({
         </div>
       )}
 
-      {agreementPdfOpen && !simplifiedBusinessOrder && inquiryData?.inquiry?.id && (
+      {agreementPdfOpen && !skipAgreementForWork && !simplifiedBusinessOrder && inquiryData?.inquiry?.id && (
         <CustomerAgreementPdfViewer
           inquiryId={Number(inquiryData.inquiry.id)}
           expectedTlvOfferId={String(newestFollowupOffer?.status || "").toLowerCase() === "akseptert" ? Number(newestFollowupOffer?.id) : undefined}
