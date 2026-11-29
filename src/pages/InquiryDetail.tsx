@@ -3858,7 +3858,7 @@ export default function InquiryDetail({
 </div>
               )}
               {adminCaseTab === "overview" && (
-                <div className={rightPanelTab === "process" || rightPanelTab === "override" ? "" : "hidden"}>
+                <div className={rightPanelTab === "override" || (rightPanelTab === "process" && !workDocumented && !isCaseClosed) ? "" : "hidden"}>
                   <AdminWorkOverride key={`admin-work-override-${inquiryId}`} compact={rightPanelTab !== "override"} onOpenOverride={() => { setRightPanelTab("override"); requestAnimationFrame(() => { const el = document.getElementById(`work-registration-${inquiryId}`) as HTMLDetailsElement | null; if (el) el.open = true; }); }} directWork={Boolean(directProcessOffer?.status === "akseptert")} inquiryId={inquiryId} projectManagerName={currentProjectManager?.name} onSaved={setActualWork} onAcceptance={setPhoneAcceptance}/>
                 </div>
               )}
