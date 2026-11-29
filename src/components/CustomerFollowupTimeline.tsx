@@ -4,11 +4,11 @@ import { apiUrl } from "../lib/api";
 
 type Proposal = { id: number; version_no: number; status: string; proposed_start_date: string; estimated_duration: string };
 type Agreement = { id: number; status: string; document_sha256: string | null };
-type Props = { inquiryId: number; sessionToken: string; offerAccepted: boolean; report2Published?: boolean; refreshKey?: number; previewMode?: boolean; onOpenAgreement: () => void };
+type Props = { inquiryId: number; sessionToken: string; offerAccepted: boolean; report2Published?: boolean; workCompleted?: boolean; refreshKey?: number; previewMode?: boolean; onOpenAgreement: () => void };
 
-const labels = ["Oppfølgingstilbud", "Bekreft oppstart", "Arbeidsavtale", "Signering", "Utførelse", "Rapport 2"];
+const labels = ["Oppfølgingstilbud", "Bekreft oppstart", "Utførelse", "Rapport 2"];
 
-export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offerAccepted, report2Published = false, refreshKey = 0, previewMode = false, onOpenAgreement }: Props) {
+export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offerAccepted, report2Published = false, workCompleted = false, refreshKey = 0, previewMode = false, onOpenAgreement }: Props) {
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [agreement, setAgreement] = useState<Agreement | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -70,9 +70,9 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
   const approved = proposal?.status === "approved";
   const documentReady = Boolean(agreement?.document_sha256);
   const signed = agreement?.status === "signed";
-  const signingStarted = agreement?.status === "sent_for_signature" || agreement?.status === "partially_signed";
   const signingReady = agreement?.status === "ready_for_signature";
-  const current = signed ? 4 : signingStarted || signingReady ? 3 : documentReady || approved ? 2 : 1;
+  const performed = workCompleted || report2Published;
+  const current = performed ? 3 : approved ? 2 : 1;
   const summary = proposal
     ? `${new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "short" }).format(
         new Date(`${proposal.proposed_start_date.slice(0, 10)}T12:00:00`)
@@ -83,14 +83,14 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[10px] font-black uppercase tracking-wider text-amber-300">Fase 2 · Videre utbedring</p>
-          <h3 className="mt-1 text-base font-extrabold text-white">Arbeidsavtale og utbedring</h3>
+          <h3 className="mt-1 text-base font-extrabold text-white">Utbedring og dokumentasjon</h3>
         </div>
         <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold text-emerald-300">Tilbud akseptert</span>
       </div>
       <div className="relative min-w-0">
-        <div className="relative grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3">
+        <div className="relative grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-4">
           {labels.map((label, index) => {
-            const done = index === 0 || (index === 1 && approved) || (index === 2 && documentReady) || (index === 3 && signed) || (index === 5 && report2Published);
+            const done = index === 0 || (index === 1 && approved) || (index === 2 && performed) || (index === 3 && report2Published);
             const active = index === current && !report2Published;
             return (
               <div key={label} className="min-w-0">
@@ -128,7 +128,8 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
         </p>
       )}
 
-      <p className="mt-3 text-xs text-slate-300">
+      <p className="mt-3 border-t border-slate-700 pt-3 text-xs font-bold text-slate-200">{report2Published ? "Utførelsesrapporten er publisert." : performed ? "Arbeidet er utført. Rapport 2 følges opp." : approved ? "Oppstart er bekreftet. Neste steg er utførelse." : "Avventer bekreftelse av oppstart."}</p>
+      <p className="mt-3 text-xs text-slate-300">Arbeidsavtale (separat fra utførelsen): 
         {signed ? "Arbeidsavtalen er signert."
           : agreement?.status === "partially_signed" ? "Avtalen er delvis signert."
           : agreement?.status === "sent_for_signature" ? "Avtalen er sendt til signering."
@@ -137,7 +138,7 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
           : approved ? "Oppstart er godkjent; avtale og signering må kontrolleres."
           : "Avventer godkjenning av oppstart."}
       </p>
-      {!previewMode && !report2Published && (
+      {!previewMode && (
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" disabled={loading} onClick={() => setReloadCount(n => n + 1)}
             className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">
