@@ -110,14 +110,13 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
     })();
     return () => controller.abort();
   },[inquiryId,adminPreview]);
-  const recommendationsReady = recommendations.every((_,i)=>!assessments[i]?.status || Boolean(assessments[i]?.note.trim()));
   const recommendationReview = recommendations.some((_,i)=>Boolean(assessments[i]?.status || assessments[i]?.note)) ? {
     text: recommendations.flatMap((item,i)=>assessments[i]?.status ? ["- "+item+"\n  Vurdering: "+(assessments[i]?.status||"Ikke vurdert")+"\n  Merknad: "+(assessments[i]?.note||"")] : []).join("\n"),
     hasRemaining: recommendations.some((_,i)=>Boolean(assessments[i]?.status) && !["Ivaretatt","Ingen utbedring nødvendig"].includes(assessments[i]?.status||"")),
-    complete: recommendationsReady
+    complete: true
   } : undefined;
   const submit = async () => {
-    if (adminPreview || sending || !ready || !draft.trim() || !recommendationsReady) return;
+    if (adminPreview || sending || !ready || !draft.trim()) return;
     setSending(true); setNotice(""); setError("");
     try {
       const recommendationText = recommendationReview ? "\n\n"+reviewHeading+"\n\n"+recommendationReview.text : "";
@@ -152,9 +151,8 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
       {!adminPreview && ready && !loading && !error && <section className="space-y-3 rounded-xl border border-emerald-500/30 p-4">
         <h2 className="font-bold">Rapport 2 – utførelsesrapport</h2>
         <p className="text-xs text-slate-300">Kontrollisten er ferdigstilt. Beskriv kun dokumentert arbeid og eventuelle begrensninger. Eksisterende rapportutkast beholdes.</p>
-        {!recommendationsReady && <p className="text-xs text-amber-300">Legg inn merknad for anbefalinger du har valgt å vurdere.</p>}
         <textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={12} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm" placeholder="Rapporttekst"/>
-        <button type="button" disabled={sending || !draft.trim() || !recommendationsReady} onClick={()=>void submit()} className="rounded-lg bg-emerald-400 p-3 text-xs font-bold text-slate-950 disabled:opacity-40">Send Rapport 2 til administrator</button>
+        <button type="button" disabled={sending || !draft.trim()} onClick={()=>void submit()} className="rounded-lg bg-emerald-400 p-3 text-xs font-bold text-slate-950 disabled:opacity-40">Send Rapport 2 til administrator</button>
         {notice && <p role="status">{notice}</p>}
       </section>}
     </div>
