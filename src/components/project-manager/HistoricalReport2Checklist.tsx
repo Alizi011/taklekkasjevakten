@@ -135,6 +135,17 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
     })();
     return () => controller.abort();
   },[inquiryId,adminPreview]);
+  const followupGroups = recommendations.map((recommendation,index)=>{
+    const topics = topicRules.flatMap((rule,i)=>rule.test(recommendation)?[i]:[]);
+    const matchingFindings = findings.filter(finding=>{
+      const heading=finding.split("(")[0].replace(/^\d+\.\s*/,"");
+      const topic=/^(lufting|ventilasjon)/i.test(heading)?5:topicRules.findIndex(rule=>rule.test(heading));
+      return topics.includes(topic);
+    });
+    const related=executionItems.filter(item=>matchingFindings.some(finding=>relatedOperations(finding,[item]).length>0));
+    return {recommendation,index,matchingFindings,related};
+  });
+  const unmatchedFindings = findings.filter(finding=>!followupGroups.some(group=>group.matchingFindings.includes(finding)));
   const recommendationsReady = recommendations.every((_,i)=>Boolean(assessments[i]?.status) && Boolean(assessments[i]?.note.trim()));
   const recommendationReview = recommendations.length ? {
     text: recommendations.map((item,i)=>"- "+item+"\n  Vurdering: "+(assessments[i]?.status||"Ikke vurdert")+"\n  Merknad: "+(assessments[i]?.note||"")).join("\n"),
@@ -164,8 +175,28 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
       {loading && <p role="status">Henter kontrollgrunnlaget …</p>}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
       {work && !loading && !error && <ServiceCompletionWorkspace inquiryId={inquiryId} reportText={reportText} historicalWork={work} offerScope={offerScope} onScopeItems={setExecutionItems} recommendationReview={recommendationReview} readOnly={adminPreview} onChanged={adminPreview ? undefined : () => setReady(false)} onFinished={adminPreview ? undefined : () => setReady(true)}/>}
-      {work && !loading && !error && findings.length>0 && <section className="rounded-2xl border border-slate-700 bg-[#0b0f17] p-4 sm:p-5"><h2 className="text-base font-bold">Oppfølging av Rapport 1</h2><p className="mt-1 text-xs text-slate-400">Forslag basert på bygningsdel. Utførte arbeidsoperasjoner betyr ikke nødvendigvis at hele avviket er utbedret.</p><div className="mt-4 space-y-2">{findings.map(finding=>{const matches=relatedOperations(finding,executionItems);const tg=finding.match(/\bTG[0-3]\b/i)?.[0]?.toUpperCase();return <details key={finding} className="rounded-xl border border-slate-800 bg-slate-900/40 p-3"><summary className="cursor-pointer list-none"><div className="flex flex-wrap items-center gap-2"><span className="min-w-[140px] flex-1 text-sm font-semibold">{finding.replace(/\s*\(TG[0-3]\)\s*$/i,"")}</span>{tg && <span className={`rounded-md px-2 py-1 text-xs font-bold ${tg==="TG3"?"bg-red-500/15 text-red-300":tg==="TG2"?"bg-amber-500/15 text-amber-300":"bg-emerald-500/15 text-emerald-300"}`}>{tg} før</span>}<span className="text-xs text-slate-300">{executionSummary(matches)}</span><span className="text-slate-400">⌄</span></div></summary>{matches.length>0 && <div className="mt-3 space-y-1 border-t border-slate-700 pt-2">{matches.map(item=><p key={item.title} className="text-xs text-slate-300">{item.title} · {item.item_status==="utfort"?"Utført":item.item_status==="delvis_utfort"?"Delvis utført":item.item_status==="ikke_utfort"?"Ikke utført":"Ikke vurdert"}</p>)}</div>}</details>})}</div></section>}
-      {work && !loading && !error && recommendations.length>0 && <details open className="rounded-xl border border-amber-500/35 p-4"><summary className="cursor-pointer font-bold">Faglig vurdering og gjenværende tiltak</summary><p className="mt-2 text-xs text-slate-300">Faglig referanse, ikke bestilt arbeidsomfang. Vurder hvilke anbefalinger som er helt eller delvis ivaretatt og hva som gjenstår.</p>{recommendations.map((item,i)=><div key={i} className="mt-3 space-y-2 border-t border-slate-700 pt-3"><p className="text-sm">{item}</p><select aria-label="Status for anbefaling" disabled={adminPreview} value={assessments[i]?.status||""} onChange={e=>{setReady(false);setAssessments(prev=>({...prev,[i]:{status:e.target.value,note:prev[i]?.note||""}}));}} className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs"><option value="">Velg faglig vurdering</option>{reviewStatuses.map(s=><option key={s}>{s}</option>)}</select><textarea aria-label="Begrunnelse og gjenværende tiltak" disabled={adminPreview} value={assessments[i]?.note||""} onChange={e=>{setReady(false);setAssessments(prev=>({...prev,[i]:{status:prev[i]?.status||"",note:e.target.value}}));}} placeholder="Dokumentert resultat og eventuelle gjenværende tiltak" className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs" rows={2}/></div>)}</details>}
+      {work && !loading && !error && (findings.length>0 || recommendations.length>0) && <section className="rounded-2xl border border-slate-700 bg-[#0b0f17] p-4 sm:p-5">
+        <h2 className="text-base font-bold">Oppfølging av Rapport 1</h2>
+        <p className="mt-1 text-xs text-slate-400">Én vurdering per anbefaling. Opprinnelig TG er referanse, ikke ny tilstandsvurdering.</p>
+        <div className="mt-3 space-y-2">
+          {followupGroups.map(({recommendation,index,matchingFindings,related})=><details key={index} className="rounded-xl border border-slate-700 bg-slate-900/40 p-3">
+            <summary className="cursor-pointer list-none">
+              <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{matchingFindings.length?matchingFindings.map(f=>f.replace(/^\d+\.\s*/,"").split("(")[0].trim()).join(" / "):"Anbefalt tiltak"}</p><p className="mt-1 text-xs text-slate-400">{executionSummary(related)}</p></div>
+                <span className="shrink-0 rounded-md bg-slate-800 px-2 py-1 text-xs">{assessments[index]?.status||"Avventer vurdering"}</span><span className="text-slate-400">⌄</span>
+              </div>
+            </summary>
+            <div className="mt-3 space-y-3 border-t border-slate-700 pt-3">
+              {matchingFindings.map(f=><p key={f} className="text-xs text-slate-400">R1: {f}</p>)}
+              <p className="text-sm text-slate-200">{recommendation}</p>
+              {related.length>0 && <details className="text-xs text-slate-400"><summary className="cursor-pointer">Relaterte arbeidsoperasjoner ({related.length})</summary>{related.map(item=><p key={item.title} className="mt-1">{item.title} · {item.item_status==="utfort"?"Utført":item.item_status==="delvis_utfort"?"Delvis utført":item.item_status==="ikke_utfort"?"Ikke utført":"Ikke vurdert"}</p>)}</details>}
+              <label className="block text-xs font-bold">Resultat og videre oppfølging<select disabled={adminPreview} value={assessments[index]?.status||""} onChange={e=>{setReady(false);setAssessments(prev=>({...prev,[index]:{status:e.target.value,note:prev[index]?.note||""}}));}} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-sm"><option value="">Velg vurdering</option>{reviewStatuses.map(status=><option key={status}>{status}</option>)}</select></label>
+              <textarea aria-label="Resultat og gjenværende tiltak" disabled={adminPreview} value={assessments[index]?.note||""} onChange={e=>{setReady(false);setAssessments(prev=>({...prev,[index]:{status:prev[index]?.status||"",note:e.target.value}}));}} placeholder="Kort faglig konklusjon, eventuell ny TG og gjenværende tiltak" className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-sm" rows={2}/>
+            </div>
+          </details>)}
+          {unmatchedFindings.length>0 && <details className="rounded-xl border border-slate-800 p-3"><summary className="cursor-pointer text-xs font-bold text-slate-400">Øvrige funn fra Rapport 1 ({unmatchedFindings.length})</summary>{unmatchedFindings.map(f=><p key={f} className="mt-2 text-xs text-slate-400">{f} · {executionSummary(relatedOperations(f,executionItems))}</p>)}</details>}
+        </div>
+      </section>}
       {!adminPreview && !ready && !loading && !error && work && <p className="rounded-xl border border-amber-500/30 p-3 text-xs text-amber-200">Kontroller tiltak og bilder, og ferdigstill kontrollisten før rapporten sendes. Tidligere ferdigmelding er ikke tilstrekkelig.</p>}
       {!adminPreview && ready && !loading && !error && <section className="space-y-3 rounded-xl border border-emerald-500/30 p-4">
         <h2 className="font-bold">Rapport 2 – utførelsesrapport</h2>
