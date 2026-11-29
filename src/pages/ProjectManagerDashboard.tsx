@@ -2570,10 +2570,23 @@ export default function ProjectManagerDashboard({
     }
   }, [activeInquiryId]);
 
+  // Pending commercial offers are not operative assignments. Prefer the
+  // current remediation offer over an older accepted inspection offer.
+  const waitingOfferIds = useMemo(() => {
+    const pending = new Set(["publisert","sendt","sendt_til_kunde","tilbud_sendt","utkast"]);
+    return new Set(inquiries.filter(inquiry=>{
+      const id=normalizeInquiryId(inquiry.id);
+      const offer=caseCardWorkflow[String(id)]?.offer || offerOverview[String(id)];
+      if (offer) return pending.has(String(offer.status||"").toLowerCase());
+      return ["tilbud_sendt","venter_pa_tilbud"].includes(String(inquiry.status||"").toLowerCase());
+    }).map(inquiry=>normalizeInquiryId(inquiry.id)));
+  },[inquiries,caseCardWorkflow,offerOverview]);
+
   const filteredInquiries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
     return inquiries.filter((inquiry) => {
+      if (waitingOfferIds.has(normalizeInquiryId(inquiry.id))) return false;
       if (!q) return true;
 
       return [
@@ -2587,7 +2600,7 @@ export default function ProjectManagerDashboard({
         .toLowerCase()
         .includes(q);
     });
-  }, [inquiries, searchQuery]);
+  }, [inquiries, searchQuery, waitingOfferIds]);
 
   const fieldInquiries = useMemo(
     () =>
@@ -2624,7 +2637,7 @@ export default function ProjectManagerDashboard({
       inquiries
         .filter(
           (inquiry) =>
-            String(inquiry.status || "").toLowerCase() !== "avsluttet" && !heldCoreInquiryIds.has(normalizeInquiryId(inquiry.id))
+            String(inquiry.status || "").toLowerCase() !== "avsluttet" && !heldCoreInquiryIds.has(normalizeInquiryId(inquiry.id)) && !waitingOfferIds.has(normalizeInquiryId(inquiry.id))
         )
         .map((inquiry) => ({
           inquiry,
@@ -2635,7 +2648,7 @@ export default function ProjectManagerDashboard({
             item.booking !== null
         )
         .sort((a, b) => a.booking.getTime() - b.booking.getTime()),
-    [inquiries, heldCoreInquiryIds]
+    [inquiries, heldCoreInquiryIds, waitingOfferIds]
   );
 
 
