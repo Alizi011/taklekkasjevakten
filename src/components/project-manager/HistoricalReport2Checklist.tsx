@@ -8,7 +8,8 @@ function buildOfferScope(offer: any): OfferScope {
   const title = String(offer.title || "").trim();
   const description = String(offer.description || "").trim();
   // Extract known maintenance operations from the agreed text, not headings or prices.
-  const lines = description.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, "").trim()).filter(line => line.length > 3 && line.toLowerCase() !== title.toLowerCase() && !/^(prosjekt|omfang|adresse|kunde|arbeidsbeskrivelse|pris|sum|mva|vilkår|forbehold|antall|utførelse|arbeid|vedlikehold)\s*:/i.test(line));
+  const agreedDescription = description.split(/(?:^|\n)\s*(?:\d+[.)]\s*)?(?:Forutsetninger og avgrensninger|Forbehold og avgrensninger|Pris og fremdrift)\b/i)[0];
+  const lines = agreedDescription.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, "").trim()).filter(line => line.length > 3 && line.toLowerCase() !== title.toLowerCase() && !/^(prosjekt|omfang|adresse|kunde|arbeidsbeskrivelse|pris|sum|mva|vilkår|forbehold|antall|utførelse|arbeid|vedlikehold)\s*:/i.test(line));
   const rules: [RegExp,string][] = [
     [/mose|vegetasjon/i,"Fjerning av mose og vegetasjon"],
     [/papptekket\s+utkraging/i,"Rengjøring av papptekket utkraging"],
@@ -19,9 +20,12 @@ function buildOfferScope(offer: any): OfferScope {
     [/tilstopping/i,"Rensing ved påvist tilstopping (angi i merknad hvis ikke nødvendig)"],
     [/vannavrenning/i,"Kontroll av fri vannavrenning"]
   ];
-  const items = Array.from(new Set(lines.flatMap(line => {
+  const operativeLines = lines.filter(line => !/^(arbeidet omfatter|følgende arbeider inngår|det legges særlig vekt på|arbeidene utføres|arbeidet utføres|varige og teknisk forsvarlige|materialer tilpasset|reparasjon av undertak og takkonstruksjon|kvalitet og gjennomføring)/i.test(line));
+  const items = Array.from(new Set(operativeLines.flatMap(line => {
     const matches = rules.filter(([pattern]) => pattern.test(line)).map(([,label])=>label);
-    return matches.length ? matches : [line];
+    const temporary = line.match(/^(midlertidig tetting.*?rundt (?:en|én|1) pipe)\b/i);
+    if (temporary) return [temporary[1]];
+    return matches.length ? matches : [line.length > 250 ? line.slice(0,247)+"…" : line];
   })));
   if (!items.length && title) items.push(title);
   if (!items.length) throw new Error("Akseptert tilbud mangler arbeidsbeskrivelse.");
@@ -34,6 +38,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
   const [reportText,setReportText] = useState("");
   const [offerScope,setOfferScope] = useState<OfferScope|null>(null);
   const [recommendations,setRecommendations] = useState<string[]>([]);
+  const [assessments,setAssessments] = useState<Record<number,{status:string;note:string}>>({});
   const [ready,setReady] = useState(false);
   const [draft,setDraft] = useState("");
   const [sending,setSending] = useState(false);
@@ -43,7 +48,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    setLoading(true); setError(""); setWork(null); setOfferScope(null); setRecommendations([]); setReady(false); setDraft("");
+    setLoading(true); setError(""); setWork(null); setOfferScope(null); setRecommendations([]); setAssessments({}); setReady(false); setDraft("");
     void (async () => {
       try {
         const res = adminPreview
@@ -90,11 +95,13 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
     })();
     return () => controller.abort();
   },[inquiryId,adminPreview]);
+  const recommendationsReady = recommendations.every((_,i)=>Boolean(assessments[i]?.status) && Boolean(assessments[i]?.note.trim()));
   const submit = async () => {
-    if (adminPreview || sending || !ready || !draft.trim()) return;
+    if (adminPreview || sending || !ready || !draft.trim() || !recommendationsReady) return;
     setSending(true); setNotice(""); setError("");
     try {
-      const res=await fetch(apiUrl("/project_manager_work_override.php"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,action:"submit_report2",draft,session_token:window.localStorage.getItem("taklekkasjevakten_project_manager_session")||""})});
+      const recommendationText = recommendations.length ? "\n\nOPPFØLGING AV ANBEFALINGER FRA RAPPORT 1\n\n"+recommendations.map((item,i)=>"- "+item+"\n  Vurdering: "+assessments[i].status+". "+assessments[i].note).join("\n\n") : "";
+      const res=await fetch(apiUrl("/project_manager_work_override.php"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,action:"submit_report2",draft:draft.trim()+recommendationText,session_token:window.localStorage.getItem("taklekkasjevakten_project_manager_session")||""})});
       const data=await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Kunne ikke sende Rapport 2.");
       setNotice("Rapport 2 er sendt til administrator.");
@@ -110,14 +117,15 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
       {work && <p className="text-sm text-emerald-300">Utført arbeid: {work.work_type} · {work.started_on} – {work.completed_on}</p>}
       {loading && <p role="status">Henter kontrollgrunnlaget …</p>}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
-      {work && !loading && !error && recommendations.length>0 && <details className="rounded-xl border border-amber-500/35 p-4"><summary className="cursor-pointer font-bold">Anbefalinger fra publisert Rapport 1</summary><p className="mt-2 text-xs text-slate-300">Faglig referanse, ikke bestilt arbeidsomfang. Vurder hvilke anbefalinger som er helt eller delvis ivaretatt og hva som gjenstår.</p>{recommendations.map((item,i)=><p key={i} className="mt-3 border-t border-slate-700 pt-2 text-sm">{item}</p>)}</details>}
+      {work && !loading && !error && recommendations.length>0 && <details className="rounded-xl border border-amber-500/35 p-4"><summary className="cursor-pointer font-bold">Anbefalinger fra publisert Rapport 1</summary><p className="mt-2 text-xs text-slate-300">Faglig referanse, ikke bestilt arbeidsomfang. Vurder hvilke anbefalinger som er helt eller delvis ivaretatt og hva som gjenstår.</p>{recommendations.map((item,i)=><div key={i} className="mt-3 space-y-2 border-t border-slate-700 pt-3"><p className="text-sm">{item}</p><select aria-label="Status for anbefaling" disabled={adminPreview} value={assessments[i]?.status||""} onChange={e=>setAssessments(prev=>({...prev,[i]:{status:e.target.value,note:prev[i]?.note||""}}))} className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs"><option value="">Velg faglig vurdering</option>{["Ivaretatt","Delvis ivaretatt – tiltak gjenstår","Ikke bestilt – tiltak gjenstår","Bestilt, ikke utført","Ingen utbedring nødvendig","Ikke avklart"].map(s=><option key={s}>{s}</option>)}</select><textarea aria-label="Begrunnelse og gjenværende tiltak" disabled={adminPreview} value={assessments[i]?.note||""} onChange={e=>setAssessments(prev=>({...prev,[i]:{status:prev[i]?.status||"",note:e.target.value}}))} placeholder="Dokumentert resultat og eventuelle gjenværende tiltak" className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs" rows={2}/></div>)}</details>}
       {work && !loading && !error && <ServiceCompletionWorkspace inquiryId={inquiryId} reportText={reportText} historicalWork={work} offerScope={offerScope} readOnly={adminPreview} onChanged={adminPreview ? undefined : () => setReady(false)} onFinished={adminPreview ? undefined : () => setReady(true)}/>}
       {!adminPreview && !ready && !loading && !error && work && <p className="rounded-xl border border-amber-500/30 p-3 text-xs text-amber-200">Kontroller tiltak og bilder, og ferdigstill kontrollisten før rapporten sendes. Tidligere ferdigmelding er ikke tilstrekkelig.</p>}
       {!adminPreview && ready && !loading && !error && <section className="space-y-3 rounded-xl border border-emerald-500/30 p-4">
         <h2 className="font-bold">Rapport 2 – utførelsesrapport</h2>
         <p className="text-xs text-slate-300">Kontrollisten er ferdigstilt. Beskriv kun dokumentert arbeid og eventuelle begrensninger. Eksisterende rapportutkast beholdes.</p>
+        {!recommendationsReady && <p className="text-xs text-amber-300">Vurder anbefalingene fra Rapport 1 før innsending. Oversikten legges til rapportteksten.</p>}
         <textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={12} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm" placeholder="Rapporttekst"/>
-        <button type="button" disabled={sending || !draft.trim()} onClick={()=>void submit()} className="rounded-lg bg-emerald-400 p-3 text-xs font-bold text-slate-950 disabled:opacity-40">Send Rapport 2 til administrator</button>
+        <button type="button" disabled={sending || !draft.trim() || !recommendationsReady} onClick={()=>void submit()} className="rounded-lg bg-emerald-400 p-3 text-xs font-bold text-slate-950 disabled:opacity-40">Send Rapport 2 til administrator</button>
         {notice && <p role="status">{notice}</p>}
       </section>}
     </div>
