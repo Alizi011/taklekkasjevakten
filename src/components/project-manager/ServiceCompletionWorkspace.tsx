@@ -66,7 +66,11 @@ interface CompletionData {
   warranty_notes?: string | null;
 }
 
+const finalChecks = [["agreed_scope_completed","Avtalte tiltak er kontrollert"],["visual_control_completed","Visuell sluttkontroll utført"],["documentation_completed","Dokumentasjon er komplett"],["site_cleaned","Arbeidsområdet er ferdigstilt"]] as const;
+type FinalKey = typeof finalChecks[number][0];
+type FinalAnswer = "Ja" | "Nei" | "Ikke relevant";
 interface Controls {
+  deviations_details?: string | null;
   agreed_scope_completed?: number | boolean | null;
   visual_control_completed?: number | boolean | null;
   documentation_completed?: number | boolean | null;
@@ -189,6 +193,8 @@ export default function ServiceCompletionWorkspace({
   const [legacyItems, setLegacyItems] = useState<WorkItem[]>([]);
   useEffect(() => { onScopeItems?.(items); }, [items, onScopeItems]);
   const [controls, setControls] = useState<Controls>({});
+  const [finalAnswers,setFinalAnswers] = useState<Partial<Record<FinalKey,FinalAnswer>>>({});
+  const [finalNote,setFinalNote] = useState("");
   const [generalComment, setGeneralComment] = useState("");
   const [warrantyNotes, setWarrantyNotes] = useState("");
   const [loading, setLoading] = useState(true);
@@ -359,6 +365,16 @@ export default function ServiceCompletionWorkspace({
       const mergedItems = separated ? fallbackItems.map(item=>savedItems.find(saved=>titleKey(saved.title)===titleKey(item.title)) || item) : savedItems.length > 0 ? savedItems : fallbackItems;
       setItems(mergedItems);
       setControls(data.controls || {});
+      const details=String(data.controls?.deviations_details||"");
+      const answers:Partial<Record<FinalKey,FinalAnswer>>={};
+      for(const [key,label] of finalChecks){
+        const line=details.split("\n").find(line=>line.startsWith("Sluttkontroll – "+label+": "));
+        const value=line?.slice(("Sluttkontroll – "+label+": ").length);
+        if(value==="Ja"||value==="Nei"||value==="Ikke relevant") answers[key]=value;
+        else if(Number(data.controls?.[key])===1) answers[key]="Ja";
+      }
+      setFinalAnswers(answers);
+      setFinalNote(details.split("\n").filter(line=>!line.startsWith("Sluttkontroll – ")).join("\n").trim());
       setGeneralComment(data.completion?.additional_work || "");
       setWarrantyNotes(data.completion?.warranty_notes || "");
 
@@ -890,18 +906,18 @@ export default function ServiceCompletionWorkspace({
           action: "save_controls",
           ...(historical ? { historical: true } : {}),
           completion_id: completionId,
-          agreed_scope_completed: boolValue(controls.agreed_scope_completed),
-          visual_control_completed: boolValue(controls.visual_control_completed),
-          documentation_completed: boolValue(controls.documentation_completed),
-          site_cleaned: boolValue(controls.site_cleaned),
+          agreed_scope_completed: historical ? finalAnswers.agreed_scope_completed === "Ja" : boolValue(controls.agreed_scope_completed),
+          visual_control_completed: historical ? finalAnswers.visual_control_completed === "Ja" : boolValue(controls.visual_control_completed),
+          documentation_completed: historical ? finalAnswers.documentation_completed === "Ja" : boolValue(controls.documentation_completed),
+          site_cleaned: historical ? finalAnswers.site_cleaned === "Ja" : boolValue(controls.site_cleaned),
           functional_control_completed: null,
           functional_control_not_applicable: true,
-          deviations_found: items.some(
+          deviations_found: (historical && finalChecks.some(([key])=>finalAnswers[key]==="Nei")) || items.some(
             (item) =>
               item.item_status === "delvis_utfort" ||
               item.item_status === "ikke_utfort"
           ),
-          deviations_details: null,
+          deviations_details: historical ? [...finalChecks.flatMap(([key,label])=>finalAnswers[key]?["Sluttkontroll – "+label+": "+finalAnswers[key]]:[]),finalNote.trim()].filter(Boolean).join("\n") || null : controls.deviations_details || null,
           unforeseen_conditions: false,
           work_changed_from_offer: false,
           further_action_recommended: recommendationReview ? recommendationReview.hasRemaining : Boolean(Number((controls as Controls & {further_action_recommended?:number}).further_action_recommended)),
@@ -951,12 +967,13 @@ export default function ServiceCompletionWorkspace({
   const allItemsAssessed =
     normalizedItems.length > 0 && incompleteItems.length === 0;
 
-  const controlsComplete = (recommendationReview?.complete ?? true) && [
+  const finalAnswersComplete = finalChecks.every(([key])=>Boolean(finalAnswers[key])) && (!finalChecks.some(([key])=>finalAnswers[key]!=="Ja") || Boolean(finalNote.trim()));
+  const controlsComplete = (recommendationReview?.complete ?? true) && (historical ? finalAnswersComplete : [
     controls.agreed_scope_completed,
     controls.visual_control_completed,
     controls.documentation_completed,
     controls.site_cleaned,
-  ].every(boolValue);
+  ].every(boolValue));
 
   const completedCount = normalizedItems.filter(
     (item) =>
@@ -1650,14 +1667,10 @@ export default function ServiceCompletionWorkspace({
                   Sluttkontroll
                 </p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {[
-                    ["agreed_scope_completed", "Avtalte tiltak er kontrollert"],
-                    ["visual_control_completed", "Visuell sluttkontroll utført"],
-                    ["documentation_completed", "Dokumentasjon er komplett"],
-                    ["site_cleaned", "Arbeidsområdet er ferdigstilt"],
-                  ].map(([key, label]) => {
-                    const typedKey = key as keyof Controls;
+                  {finalChecks.map(([key,label]) => {
+                    const typedKey = key as FinalKey;
                     const checked = boolValue(controls[typedKey]);
+                    if(historical) return <div key={key} className="rounded-xl border border-slate-700 p-3"><p className="mb-2 text-xs font-bold">{label}</p><div className="flex flex-wrap gap-1">{(["Ja","Nei","Ikke relevant"] as FinalAnswer[]).map(answer=><button type="button" key={answer} onClick={()=>{onChanged?.();setFinalAnswers(old=>({...old,[key]:answer}));}} className={`rounded-lg border px-3 py-2 text-xs ${finalAnswers[key]===answer?"border-cyan-400 bg-cyan-500/15 text-cyan-200":"border-slate-700 text-slate-400"}`}>{answer}</button>)}</div></div>;
 
                     return (
                       <button
@@ -1682,6 +1695,7 @@ export default function ServiceCompletionWorkspace({
                 </div>
               </div>
 
+              {historical && <label className="block text-xs font-bold">Merknad til sluttkontroll{finalChecks.some(([key])=>finalAnswers[key] && finalAnswers[key]!=="Ja")?" – påkrevd ved Nei / Ikke relevant":" – valgfritt"}<textarea value={finalNote} onChange={e=>{onChanged?.();setFinalNote(e.target.value);}} rows={2} placeholder="Beskriv avvik, begrensninger eller hvorfor kontrollen ikke er relevant." className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm"/></label>}
               <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
                 <div className="flex items-start gap-3">
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
@@ -1712,7 +1726,7 @@ export default function ServiceCompletionWorkspace({
                   </p>
                 )}
                 {allItemsAssessed && !controlsComplete && (
-                  <p>Bekreft alle fire punktene i sluttkontrollen.</p>
+                  <p>{historical ? !finalAnswersComplete ? "Besvar sluttkontrollen og begrunn eventuelle Nei / Ikke relevant. Du kan lagre utkast underveis." : "Legg inn merknad for valgte anbefalinger." : "Bekreft alle fire punktene i sluttkontrollen."}</p>
                 )}
               </div>
             </div>
@@ -1742,7 +1756,7 @@ export default function ServiceCompletionWorkspace({
                 ) : (
                   <Save className="h-4 w-4" />
                 )}
-                Lagre
+                Lagre utkast
               </button>
 
               <button
