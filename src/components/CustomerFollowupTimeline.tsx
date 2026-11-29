@@ -70,7 +70,8 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
         }
         if (!controller.signal.aborted) {
           // The API orders newest agreements first.
-          setAgreement((Array.isArray(agreementData.agreements) ? agreementData.agreements[0] : null) || null);
+          const rows: Agreement[] = Array.isArray(agreementData.agreements) ? agreementData.agreements : [];
+          setAgreement(rows.find(a => ["ready_for_signature", "sent_for_signature", "partially_signed"].includes(a.status)) || rows[0] || null);
         }
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -108,7 +109,7 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
     ...(report2Published ? [5] : []),
   ]);
 
-  const heading = report2Published ? "Rapport 2 publisert"
+  const heading = report2Published && signed ? "Rapport 2 publisert – arbeidsavtalen er signert"
     : signed ? "Arbeidsavtalen er ferdig signert"
     : agreement?.status === "partially_signed" ? "Kundens signering er registrert – avventer øvrige signatarer"
     : agreement?.status === "sent_for_signature" ? "Avtalen er sendt til signering"
@@ -134,7 +135,7 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
         <div className="flex min-w-[690px] items-start">
           {labels.map((label, index) => {
             const done = doneSteps.has(index);
-            const active = index === current && !report2Published;
+            const active = index === current && (!report2Published || signingReady || signingStarted);
             return (
               <div key={label} className="flex min-w-0 flex-1 items-start">
                 <div className="flex min-w-0 flex-1 flex-col items-center text-center">
@@ -156,7 +157,7 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
             {error && <p role="alert" className="mt-1 text-xs text-amber-300">{error}</p>}
           </div>
         </div>
-        {!previewMode && !report2Published && (
+        {!previewMode && (!report2Published || Boolean(agreement)) && (
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setReloadCount(count => count + 1)} disabled={loading} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-50">
               {loading ? "Oppdaterer …" : "Oppdater status"}
