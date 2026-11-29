@@ -94,7 +94,7 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
   const changeStatus=async()=>{
     if(statusBusy||!currentStatus||!targetStatus||targetStatus===currentStatus)return;
     if(targetStatus==="on_hold" && (!Number.isInteger(Number(pauseDays)) || Number(pauseDays)<1 || Number(pauseDays)>3650)){setStatusError("Velg en ventefrist mellom 1 og 3650 dager.");return;}
-    if(["completed","closed","stopped"].includes(targetStatus)){setStatus(targetStatus);setPreviewDate(closurePreviewDate());setOpen(true);return;}
+    if(!["active","on_hold"].includes(targetStatus))return;
     setStatusBusy(true);setStatusError("");
     try{
       const res=await fetch(apiUrl("/admin_case_status_change.php"),{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,status:targetStatus,expected_status:currentStatus,reason:pauseReason,pause_days:Number(pauseDays)})});
@@ -104,19 +104,24 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
   };
   return (
     <div className="mt-6 space-y-3 border-t border-white/10 pt-5">
+      {existingClosure ? <p className="text-sm font-bold text-emerald-300">Saksstatus: {closureStatuses.find(item=>item.value===currentStatus)?.label || "Avsluttet"}</p> : <>
       <label className="block text-xs font-bold text-slate-200">Saksstatus
         <select className="mt-2 w-full rounded-xl border border-slate-600 bg-slate-950 p-3 text-sm text-white" value={targetStatus} disabled={!currentStatus||existingClosure||statusBusy} onChange={e=>{setSelectedStatus(e.target.value);setStatusError("");}}>
           {!currentStatus&&<option value="">Status utilgjengelig</option>}
-          <option value="active">Aktiv</option><option value="on_hold">På vent</option><option value="completed">Arbeidet fullført</option><option value="closed">Avsluttet</option><option value="stopped">Stanset / avbestilt</option>
+          <option value="active">Aktiv</option><option value="on_hold">På vent</option>
         </select>
       </label>
       {targetStatus==="on_hold"&&currentStatus!=="on_hold"&&<label className="block text-xs text-slate-300">Årsak til pause<select className="mt-2 w-full rounded-lg border border-slate-600 bg-slate-950 p-2" value={pauseReason} onChange={e=>setPauseReason(e.target.value)}><option value="customer">Avventer kunden</option><option value="insurance">Avventer forsikring</option><option value="third_parties">Avventer andre parter</option><option value="other">Annen årsak</option></select></label>}
       {targetStatus==="on_hold"&&currentStatus!=="on_hold"&&<label className="block text-xs text-slate-300">Ventefrist (dager)<input type="number" min={1} max={3650} step={1} value={pauseDays} onChange={e=>setPauseDays(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"/><span className="mt-1 block text-slate-400">{pauseReason==="customer"?"Standard 90 dager. Fristen registreres i Core.":"Frist for ny administrativ vurdering, ikke automatisk avslutning."}</span></label>}
       {targetStatus!==currentStatus&&<button type="button" disabled={statusBusy||existingClosure} onClick={()=>void changeStatus()} className="w-full rounded-lg bg-cyan-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{statusBusy?"Lagrer…":"Endre status"}</button>}
+      </>}
       {existingClosure&&<p className="text-xs text-slate-400">Avsluttet sak. Dokumentasjonen beholdes.</p>}
       {statusError&&<p role="alert" className="text-xs text-red-300">{statusError}</p>}
       <Dialog.Root open={open} onOpenChange={(value) => { if (saving) return; if (!value && saved) { window.location.reload(); return; } if (value) setPreviewDate(closurePreviewDate()); setOpen(value); }}>
 
+        {!existingClosure && <Dialog.Trigger asChild>
+          <button type="button" disabled={!currentStatus||statusBusy} className="mt-4 w-full rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm font-bold text-rose-200 hover:bg-rose-500/20 disabled:opacity-40">Avslutt sak</button>
+        </Dialog.Trigger>}
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[120] bg-black/80" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-[121] max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-slate-700 bg-[#171020] p-5 text-white shadow-xl"
