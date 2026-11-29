@@ -33,6 +33,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
   const [work,setWork] = useState<WorkOverride|null>(null);
   const [reportText,setReportText] = useState("");
   const [offerScope,setOfferScope] = useState<OfferScope|null>(null);
+  const [recommendations,setRecommendations] = useState<string[]>([]);
   const [ready,setReady] = useState(false);
   const [draft,setDraft] = useState("");
   const [sending,setSending] = useState(false);
@@ -42,7 +43,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    setLoading(true); setError(""); setWork(null); setOfferScope(null); setReady(false); setDraft("");
+    setLoading(true); setError(""); setWork(null); setOfferScope(null); setRecommendations([]); setReady(false); setDraft("");
     void (async () => {
       try {
         const res = adminPreview
@@ -53,15 +54,20 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
         const reportRes = await fetch(apiUrl("/reports.php?inquiry_id="+inquiryId),{credentials:"include",cache:"no-store",signal});
         const reportData = await reportRes.json();
         if (!reportRes.ok || !reportData.success) throw new Error(reportData.message || "Kunne ikke hente rapportgrunnlaget.");
-        if (!reportData.report) {
+        {
           const token = adminPreview ? null : window.localStorage.getItem("taklekkasjevakten_project_manager_session");
           const offerRes = await fetch(apiUrl("/offers.php?inquiry_id="+inquiryId+"&all=1"), { credentials:"include",cache:"no-store",signal,headers:token?{"X-TLV-PM-Session":token}:{} });
           const offerData = await offerRes.json();
           if (!offerRes.ok || !offerData.success) throw new Error(offerData.message || "Kunne ikke hente akseptert tilbud.");
           const offers = Array.isArray(offerData.offers) ? offerData.offers : offerData.offer ? [offerData.offer] : [];
-          const accepted = offers.filter((o:any)=>o.status==="akseptert" && (o.offer_context || "initial")==="initial" && !o.source_report_id && String(o.service || "").toLowerCase()==="service");
-          if (accepted.length !== 1) throw new Error("Kontrollisten krever ett entydig akseptert hovedtilbud.");
-          if (!signal.aborted) setOfferScope(buildOfferScope(accepted[0]));
+          const accepted = offers.filter((o:any)=>o.status==="akseptert" && (reportData.report ? o.offer_context==="followup" && Number(o.source_report_id)===Number(reportData.report.id) : (o.offer_context || "initial")==="initial" && !o.source_report_id && String(o.service || "").toLowerCase()==="service"));
+          if (accepted.length > 1 || (!reportData.report && accepted.length!==1)) throw new Error("Kontrollisten krever ett entydig akseptert arbeidstilbud.");
+          if (!signal.aborted && accepted.length===1) setOfferScope(buildOfferScope(accepted[0]));
+          if (!signal.aborted && reportData.report?.status==="publisert") {
+            const published=String(reportData.report.admin_final||"");
+            const section=published.match(/(?:^|\n)\s*(?:\d+[.)]\s*)?(?:ANBEFALTE TILTAK|ANBEFALINGER)\s*:?\s*\n([\s\S]*?)(?=\n\s*\d+[.)]\s*[A-ZÆØÅ]|$)/i)?.[1]||"";
+            setRecommendations(section.split(/\n+/).map(line=>line.trim()).filter(Boolean));
+          }
         }
         if (!signal.aborted) {
           setWork(data.work);
@@ -104,6 +110,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
       {work && <p className="text-sm text-emerald-300">Utført arbeid: {work.work_type} · {work.started_on} – {work.completed_on}</p>}
       {loading && <p role="status">Henter kontrollgrunnlaget …</p>}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
+      {work && !loading && !error && recommendations.length>0 && <details className="rounded-xl border border-amber-500/35 p-4"><summary className="cursor-pointer font-bold">Anbefalinger fra publisert Rapport 1</summary><p className="mt-2 text-xs text-slate-300">Faglig referanse, ikke bestilt arbeidsomfang. Vurder hvilke anbefalinger som er helt eller delvis ivaretatt og hva som gjenstår.</p>{recommendations.map((item,i)=><p key={i} className="mt-3 border-t border-slate-700 pt-2 text-sm">{item}</p>)}</details>}
       {work && !loading && !error && <ServiceCompletionWorkspace inquiryId={inquiryId} reportText={reportText} historicalWork={work} offerScope={offerScope} readOnly={adminPreview} onChanged={adminPreview ? undefined : () => setReady(false)} onFinished={adminPreview ? undefined : () => setReady(true)}/>}
       {!adminPreview && !ready && !loading && !error && work && <p className="rounded-xl border border-amber-500/30 p-3 text-xs text-amber-200">Kontroller tiltak og bilder, og ferdigstill kontrollisten før rapporten sendes. Tidligere ferdigmelding er ikke tilstrekkelig.</p>}
       {!adminPreview && ready && !loading && !error && <section className="space-y-3 rounded-xl border border-emerald-500/30 p-4">
