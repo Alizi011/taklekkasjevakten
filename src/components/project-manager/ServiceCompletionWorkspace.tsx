@@ -171,6 +171,12 @@ export default function ServiceCompletionWorkspace({
   const historical = Boolean(historicalWork);
   const actualWorkType = historicalWork?.work_type === "varig_utbedring" ? "varig_utbedring" : "service";
   const direct = Boolean(offerScope);
+  const practicalOperation = (item: WorkItem) => Boolean(historical && direct && /^(åpning|tilrettelegging|kontroll|sluttkontroll|rydding|opprydding|borttransport|fotodokumentasjon|dokumentasjon|rengjøring og klargjøring|demontering|oppmåling)/i.test(item.title.trim()));
+  const needsTechnicalResult = (item: WorkItem) => (!direct || historical) && !practicalOperation(item);
+  const scopeDescription = (item: WorkItem, legacy: boolean) => {
+    const original = String(item.description || "").replace(/^\[TLV_(?:HISTORISK_KONTROLLPUNKT|ARBEIDSOPERASJON)\]\s*/, "");
+    return legacy ? "[TLV_HISTORISK_KONTROLLPUNKT]\n"+original : practicalOperation(item) ? "[TLV_ARBEIDSOPERASJON]\n"+original : original || null;
+  };
   const reportItems = useMemo(() => offerScope?.items || extractRecommendedItems(reportText), [reportText, offerScope]);
 
   const [completion, setCompletion] = useState<CompletionData | null>(null);
@@ -586,7 +592,7 @@ export default function ServiceCompletionWorkspace({
             source_checklist_item_id:
               normalized.source_checklist_item_id || null,
             title: normalized.title,
-            description: normalized.description || null,
+            description: scopeDescription(normalized,index>=items.length),
             item_status: normalized.item_status,
             result_status: normalized.result_status || "ikke_vurdert",
             result_tg: normalized.result_tg || "ikke_vurdert",
@@ -854,7 +860,7 @@ export default function ServiceCompletionWorkspace({
               source_checklist_item_id:
                 item.source_checklist_item_id || null,
               title: item.title,
-              description: item.description || null,
+              description: scopeDescription(item,index>=items.length),
               item_status: item.item_status,
               result_status: item.result_status || "ikke_vurdert",
               result_tg: item.result_tg || "ikke_vurdert",
@@ -931,7 +937,7 @@ export default function ServiceCompletionWorkspace({
   const incompleteItems = normalizedItems.filter(
     (item) =>
       item.item_status === "ikke_vurdert" ||
-      ((!direct || historical) && (item.result_status === "ikke_vurdert" ||
+      (needsTechnicalResult(item) && (item.result_status === "ikke_vurdert" ||
       item.result_tg === "ikke_vurdert"))
   );
 
@@ -948,7 +954,7 @@ export default function ServiceCompletionWorkspace({
   const completedCount = normalizedItems.filter(
     (item) =>
       item.item_status !== "ikke_vurdert" &&
-      ((direct && !historical) || (item.result_status !== "ikke_vurdert" &&
+      (!needsTechnicalResult(item) || (item.result_status !== "ikke_vurdert" &&
       item.result_tg !== "ikke_vurdert"))
   ).length;
 
@@ -960,7 +966,7 @@ export default function ServiceCompletionWorkspace({
     const normalized = normalizeItem(item);
     return (
       normalized.item_status !== "ikke_vurdert" &&
-      ((direct && !historical) || (normalized.result_status !== "ikke_vurdert" &&
+      (!needsTechnicalResult(normalized) || (normalized.result_status !== "ikke_vurdert" &&
       normalized.result_tg !== "ikke_vurdert"))
     );
   };
@@ -1137,7 +1143,7 @@ export default function ServiceCompletionWorkspace({
                         </p>
                         {item.description && active && (
                           <p className="mt-1 line-clamp-2 text-[9px] leading-4 text-slate-500">
-                            {item.description}
+                            {String(item.description).replace(/^\[TLV_(?:HISTORISK_KONTROLLPUNKT|ARBEIDSOPERASJON)\]\s*/, "")}
                           </p>
                         )}
                       </div>
@@ -1233,7 +1239,7 @@ export default function ServiceCompletionWorkspace({
                             </div>
                           </div>
 
-                          {(!direct || historical) && <div>
+                          {needsTechnicalResult(item) && <div>
                             <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">
                               2. Ny tilstandsgrad
                             </p>
@@ -1268,7 +1274,7 @@ export default function ServiceCompletionWorkspace({
                           </div>}
                         </div>
 
-                        {(!direct || historical) && item.item_status !== "ikke_vurdert" && (
+                        {needsTechnicalResult(item) && item.item_status !== "ikke_vurdert" && (
                           <div className="mt-5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">
