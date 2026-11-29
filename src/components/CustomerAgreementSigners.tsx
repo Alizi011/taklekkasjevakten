@@ -137,7 +137,8 @@ export default function CustomerAgreementSigners({
               : "Status er hentet. Denne innloggingen gir ikke tilgang til å administrere signatarer. Personlig hovedkontaktinnlogging kan være nødvendig."
         );
       }
-      const first = result.agreements?.[0];
+      const rows: Agreement[] = Array.isArray(result.agreements) ? result.agreements : [];
+      const first = rows.find(a => ["ready_for_signature", "sent_for_signature", "partially_signed"].includes(a.status)) || rows[0];
       setSelectedAgreement(first ? Number(first.id) : 0);
       setSelected([]);
       setShowOtherSigners(false);
