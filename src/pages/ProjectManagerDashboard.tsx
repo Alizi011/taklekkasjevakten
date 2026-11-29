@@ -2077,6 +2077,7 @@ export default function ProjectManagerDashboard({
 
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [closedCoreInquiryIds, setClosedCoreInquiryIds] = useState<Set<number>>(new Set());
+  const [heldCoreInquiryIds, setHeldCoreInquiryIds] = useState<Set<number>>(new Set());
   const [teamOverview, setTeamOverview] = useState<Record<string, InquiryTeam>>({});
   const [staffEmployees, setStaffEmployees] = useState<StaffEmployee[]>([]);
   const [teamTechnicianDrafts, setTeamTechnicianDrafts] = useState<Record<string, string>>({});
@@ -2417,8 +2418,8 @@ export default function ProjectManagerDashboard({
     };
   }, [onBackToAdmin, previewEmployee?.id, view]);
   const approvalQueue = useMemo(
-    () => inquiries.filter((item) => approvalStates[String(normalizeInquiryId(item.id))] === "awaiting_pm" || report2ApprovalStates[String(normalizeInquiryId(item.id))] === "awaiting_pm"),
-    [inquiries, approvalStates, report2ApprovalStates]
+    () => inquiries.filter((item) => !heldCoreInquiryIds.has(normalizeInquiryId(item.id)) && (approvalStates[String(normalizeInquiryId(item.id))] === "awaiting_pm" || report2ApprovalStates[String(normalizeInquiryId(item.id))] === "awaiting_pm")),
+    [inquiries, approvalStates, report2ApprovalStates, heldCoreInquiryIds]
   );
 
   useEffect(() => {
@@ -2594,7 +2595,7 @@ export default function ProjectManagerDashboard({
         const status = (inquiry.status || "").toLowerCase();
         const stage = inquiry.stage || "";
 
-        if (status === "avsluttet") {
+        if (status === "avsluttet" || heldCoreInquiryIds.has(normalizeInquiryId(inquiry.id))) {
           return false;
         }
 
@@ -2614,7 +2615,7 @@ export default function ProjectManagerDashboard({
           ].includes(status)
         );
       }),
-    [filteredInquiries]
+    [filteredInquiries, heldCoreInquiryIds]
   );
 
 
@@ -2623,7 +2624,7 @@ export default function ProjectManagerDashboard({
       inquiries
         .filter(
           (inquiry) =>
-            String(inquiry.status || "").toLowerCase() !== "avsluttet"
+            String(inquiry.status || "").toLowerCase() !== "avsluttet" && !heldCoreInquiryIds.has(normalizeInquiryId(inquiry.id))
         )
         .map((inquiry) => ({
           inquiry,
@@ -2634,7 +2635,7 @@ export default function ProjectManagerDashboard({
             item.booking !== null
         )
         .sort((a, b) => a.booking.getTime() - b.booking.getTime()),
-    [inquiries]
+    [inquiries, heldCoreInquiryIds]
   );
 
 
@@ -3905,6 +3906,7 @@ export default function ProjectManagerDashboard({
         if (closed) closedIds.add(id);
         return !closed;
       });
+      setHeldCoreInquiryIds(new Set(assignedInquiries.filter(item=>statusById.get(normalizeInquiryId(item.id))==="on_hold").map(item=>normalizeInquiryId(item.id))));
       setClosedCoreInquiryIds(closedIds);
       setInquiries(assignedInquiries);
       await Promise.all([
@@ -6185,7 +6187,7 @@ if (from < earliestDate) {
                 {(() => {
                   const now = new Date();
 
-                  const activeCoreTasks = coreTasks.filter(task => !closedCoreInquiryIds.has(Number(task.inquiry_id)));
+                  const activeCoreTasks = coreTasks.filter(task => !closedCoreInquiryIds.has(Number(task.inquiry_id)) && !heldCoreInquiryIds.has(Number(task.inquiry_id)) && task.on_hold !== true);
                   const actionableTasks = activeCoreTasks
                     .map((task) => ({
                       task,
@@ -6211,7 +6213,8 @@ if (from < earliestDate) {
                       task.on_hold !== true && report2ApprovalStates[id] === "awaiting_pm");
                     return !represented || approvalStates[id] === "awaiting_pm";
                   });
-                  const actionCount = actionableTasks.length + unansweredCustomerMessages.length + standaloneApprovals.length;
+                  const activeCustomerMessages = unansweredCustomerMessages.filter(pending=>!heldCoreInquiryIds.has(Number(pending.inquiryId)));
+                  const actionCount = actionableTasks.length + activeCustomerMessages.length + standaloneApprovals.length;
 
                   // PM_CORE_TASKS_V2
                   const unmatchedCoreTasks =
@@ -6541,7 +6544,7 @@ if (from < earliestDate) {
                                     </div>
                                   </article>;
                                 })}
-                                {unansweredCustomerMessages.map((pending) => {
+                                {activeCustomerMessages.map((pending) => {
                                   const inquiry = inquiries.find(
                                     (item) => normalizeInquiryId(item.id) === pending.inquiryId
                                   );
