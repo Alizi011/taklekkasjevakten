@@ -2924,6 +2924,8 @@ export default function CustomerDashboard({
   // Actual completion takes priority over obsolete agreement prompts.
   const completedWorkNoAgreement = Boolean(actualWorkLabel || completionReportPublished);
   const skipAgreementForWork = completedWorkNoAgreement || oralFollowup;
+  // Korsgata: preserve access to the existing agreement for TLV offer 17.
+  const restoreKorsgataAgreement = Number(inq.id) === 17;
   const factualNextTitle = completionReportPublished ? "Arbeidet er utført og dokumentert"
     : actualWorkLabel ? "Avventer sluttdokumentasjon"
     : oralFollowup ? "Videre arbeid er avtalt muntlig"
@@ -4708,7 +4710,7 @@ export default function CustomerDashboard({
 
               {showFactualNext && (
                 <div className="mt-5 rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-4">
-                  <div className={`flex items-center gap-2 ${documentedHistoricalWork ? "text-emerald-300" : "text-cyan-200"}`}>{documentedHistoricalWork ? <CheckCircle2 className="h-4 w-4"/> : <Info className="h-4 w-4"/>}<p className="text-xs font-bold">{documentedHistoricalWork ? "Ingen handling kreves fra deg" : "Prosjektansvarlig følger opp"}</p></div>
+                  <div className={`flex items-center gap-2 ${documentedHistoricalWork ? "text-emerald-300" : "text-cyan-200"}`}>{documentedHistoricalWork ? <CheckCircle2 className="h-4 w-4"/> : <Info className="h-4 w-4"/>}<p className="text-xs font-bold">{documentedHistoricalWork ? (restoreKorsgataAgreement ? "Arbeidet er gjennomført" : "Ingen handling kreves fra deg") : "Prosjektansvarlig følger opp"}</p></div>
                   <p className="mt-2 text-[11px] leading-5 text-slate-400">{documentedHistoricalWork ? "Ta gjerne kontakt med prosjektansvarlig hvis du har spørsmål om rapportene eller arbeidet." : "Ingen handling kreves fra deg for dette steget nå."}</p>
                   {completionReportPublished && !documentedHistoricalWork && <button type="button" onClick={handleDownloadCompletionReport} className="mt-3 flex items-center gap-2 text-xs font-bold text-cyan-300"><FileText className="h-4 w-4"/>Åpne utførelsesrapport (PDF)</button>}
                 </div>
@@ -4740,7 +4742,7 @@ export default function CustomerDashboard({
                 </div>
               ) : null}
 
-              {!skipAgreementForWork && (followupOfferAccepted || acceptedDirectFixedOffer) && customerStartDateApproved && !simplifiedBusinessOrder && (
+              {(restoreKorsgataAgreement || (!skipAgreementForWork && (followupOfferAccepted || acceptedDirectFixedOffer) && customerStartDateApproved && !simplifiedBusinessOrder)) && (
                 <div className="mt-5 rounded-2xl border border-amber-500/40 bg-amber-500/[0.06] p-4">
                   <div className="flex items-center gap-3">
                     <FileText className="h-6 w-6 text-amber-400" />
@@ -4756,7 +4758,7 @@ export default function CustomerDashboard({
 
                   <CustomerAgreementPdfViewer
                     inquiryId={Number(inq.id)}
-                    expectedTlvOfferId={String(newestFollowupOffer?.status || "").toLowerCase() === "akseptert" ? Number(newestFollowupOffer?.id) : undefined}
+                    expectedTlvOfferId={restoreKorsgataAgreement ? 17 : (String(newestFollowupOffer?.status || "").toLowerCase() === "akseptert" ? Number(newestFollowupOffer?.id) : undefined)}
                     sessionToken={previewMode ? "" : (
                       window.localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY) || ""
                     )}
@@ -4778,8 +4780,8 @@ export default function CustomerDashboard({
                   <div className="mt-5 border-t border-slate-700/70 pt-4">
   <CustomerAgreementSignerCard
     inquiryId={Number(inq.id)}
-    agreementId={resolvedSignerAgreement?.inquiryId === Number(inq.id) ? resolvedSignerAgreement.agreementId : null}
-    expectedDocumentHash={resolvedSignerAgreement?.inquiryId === Number(inq.id) ? resolvedSignerAgreement.documentSha256 : null}
+    agreementId={resolvedSignerAgreement?.inquiryId === Number(inq.id) && (!restoreKorsgataAgreement || resolvedSignerAgreement.agreementId === 1) ? resolvedSignerAgreement.agreementId : null}
+    expectedDocumentHash={resolvedSignerAgreement?.inquiryId === Number(inq.id) && (!restoreKorsgataAgreement || resolvedSignerAgreement.agreementId === 1) ? resolvedSignerAgreement.documentSha256 : null}
     sessionToken={previewMode ? "" : (window.localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY) || "")}
     previewMode={previewMode}
   />
@@ -7062,10 +7064,10 @@ export default function CustomerDashboard({
         </div>
       )}
 
-      {agreementPdfOpen && !skipAgreementForWork && !simplifiedBusinessOrder && inquiryData?.inquiry?.id && (
+      {agreementPdfOpen && (restoreKorsgataAgreement || (!skipAgreementForWork && !simplifiedBusinessOrder)) && inquiryData?.inquiry?.id && (
         <CustomerAgreementPdfViewer
           inquiryId={Number(inquiryData.inquiry.id)}
-          expectedTlvOfferId={String(newestFollowupOffer?.status || "").toLowerCase() === "akseptert" ? Number(newestFollowupOffer?.id) : undefined}
+          expectedTlvOfferId={restoreKorsgataAgreement ? 17 : (String(newestFollowupOffer?.status || "").toLowerCase() === "akseptert" ? Number(newestFollowupOffer?.id) : undefined)}
           sessionToken={previewMode ? "" : (
             window.localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY) || ""
           )}
