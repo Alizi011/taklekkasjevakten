@@ -1008,6 +1008,16 @@ export default function ServiceCompletionWorkspace({
     setActiveItemIndex(index);
   };
 
+  const groupFor = (title:string) => {
+    if (/^(åpning|tilrettelegging|kontroll og avgrensning|oppmåling)/i.test(title)) return "Tilrettelegging og skadeomfang";
+    if (/^(rydding|opprydding|borttransport|fotodokumentasjon|sluttkontroll|dokumentasjon)/i.test(title)) return "Opprydding, dokumentasjon og sluttkontroll";
+    if (/pipe|skorstein|murverk|beslag/i.test(title)) return "Piper og tetting";
+    if (/rupanel|råte|takstol|sperr|konstruksjon|sløyf|lekt|undertak/i.test(title)) return "Undertak og takkonstruksjon";
+    return "Øvrige avtalte tiltak";
+  };
+  const scopeGroups = Array.from(new Set(items.map(item=>groupFor(item.title)))).map(title=>({title,indices:items.flatMap((item,index)=>groupFor(item.title)===title?[index]:[])}));
+  const grouped = historical && direct;
+  const activeGroup = scopeGroups.find(group=>group.indices.includes(activeItemIndex));
   const goNext = () => {
     if (activeItemIndex < items.length - 1) {
       goToItem(activeItemIndex + 1);
@@ -1106,8 +1116,15 @@ export default function ServiceCompletionWorkspace({
               </span>
             </div>
 
+            {grouped && <div className="mb-4 grid gap-2 sm:grid-cols-2">
+              {scopeGroups.map(group=><button key={group.title} type="button" onClick={()=>goToItem(group.indices.find(index=>!isItemComplete(items[index]))??group.indices[0])} className={`flex items-center gap-3 rounded-xl border p-3 text-left ${activeGroup?.title===group.title?"border-blue-500/50 bg-blue-500/10":"border-slate-700 bg-slate-900/60"}`}>
+                <div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">{group.title}</p><p className="mt-1 text-xs text-slate-400">{group.indices.filter(index=>isItemComplete(items[index])).length} av {group.indices.length} kontrollpunkter vurdert</p></div><ChevronDown className="h-4 w-4 shrink-0 text-slate-400"/>
+              </button>)}
+            </div>}
+            {grouped && activeGroup && <h4 className="mb-3 text-sm font-bold text-blue-200">{activeGroup.title}</h4>}
             <div className="space-y-2.5">
               {items.map((item, index) => {
+                if (grouped && !activeGroup?.indices.includes(index)) return null;
                 const active = index === activeItemIndex;
                 const normalized = normalizeItem(item);
                 const docs = documentationForItem(item);
@@ -1144,7 +1161,7 @@ export default function ServiceCompletionWorkspace({
                       </span>
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[11px] font-black text-white sm:text-xs">
+                        <p className="text-xs font-bold leading-relaxed text-white sm:text-sm">
                           {item.title}
                         </p>
                         {item.description && active && (
