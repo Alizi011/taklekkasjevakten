@@ -80,6 +80,7 @@ interface Props {
   employeeName?: string | null;
   onFinished?: () => void;
   onChanged?: () => void;
+  onScopeItems?: (items: WorkItem[]) => void;
   readOnly?: boolean;
   offerScope?: { id:number; number:string; title:string; description:string; items:string[] } | null;
   recommendationReview?: { text:string; hasRemaining:boolean; complete:boolean };
@@ -165,6 +166,7 @@ export default function ServiceCompletionWorkspace({
   employeeName = null,
   onFinished,
   onChanged,
+  onScopeItems,
   historicalWork,
   offerScope = null,
   recommendationReview,
@@ -184,6 +186,7 @@ export default function ServiceCompletionWorkspace({
   const [completion, setCompletion] = useState<CompletionData | null>(null);
   const [items, setItems] = useState<WorkItem[]>([]);
   const [legacyItems, setLegacyItems] = useState<WorkItem[]>([]);
+  useEffect(() => { onScopeItems?.(items); }, [items, onScopeItems]);
   const [controls, setControls] = useState<Controls>({});
   const [generalComment, setGeneralComment] = useState("");
   const [warrantyNotes, setWarrantyNotes] = useState("");
@@ -1599,7 +1602,7 @@ export default function ServiceCompletionWorkspace({
             </div>
           </div>
 
-          {legacyItems.length > 0 && <details className="rounded-xl border border-slate-700 p-4"><summary className="cursor-pointer text-xs font-bold text-slate-300">Tidligere registreringer ({legacyItems.length}) – beholdt som dokumentasjon</summary><p className="mt-2 text-xs text-slate-400">Disse punktene inngår ikke i fremdriften for det aksepterte tilbudet. Tidligere vurderinger er ikke automatisk overført.</p>{legacyItems.map(item=><div key={item.id||item.title} className="mt-3 border-t border-slate-700 pt-2 text-xs"><p className="font-bold">{item.title}</p><p>{itemStatusLabel(item)} · {item.result_status} · {item.result_tg}</p>{item.comment && <p className="mt-1">{item.comment}</p>}{documentationForItem(item).filter(doc=>doc.photo_url).map(doc=><a key={doc.id} href={apiAssetUrl(doc.photo_url!)} target="_blank" rel="noreferrer" className="mt-2 mr-2 inline-block text-cyan-300 underline">Bilde #{doc.id}</a>)}</div>)}</details>}
+
           {allItemsAssessed && (
             <div className="space-y-4 rounded-2xl border border-blue-500/20 bg-blue-500/[0.025] p-4 sm:p-5">
               <div>
