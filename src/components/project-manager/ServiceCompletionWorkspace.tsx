@@ -82,6 +82,7 @@ interface Props {
   onChanged?: () => void;
   readOnly?: boolean;
   offerScope?: { id:number; number:string; title:string; description:string; items:string[] } | null;
+  recommendationReview?: { text:string; hasRemaining:boolean; complete:boolean };
   historicalWork?: { work_type: "service" | "vedlikehold" | "varig_utbedring"; started_on: string; completed_on: string };
 }
 
@@ -166,6 +167,7 @@ export default function ServiceCompletionWorkspace({
   onChanged,
   historicalWork,
   offerScope = null,
+  recommendationReview,
   readOnly = false,
 }: Props) {
   const historical = Boolean(historicalWork);
@@ -898,7 +900,8 @@ export default function ServiceCompletionWorkspace({
           deviations_details: null,
           unforeseen_conditions: false,
           work_changed_from_offer: false,
-          further_action_recommended: false,
+          further_action_recommended: recommendationReview ? recommendationReview.hasRemaining : Boolean(Number((controls as Controls & {further_action_recommended?:number}).further_action_recommended)),
+          further_action_details: recommendationReview?.text ?? (controls as Controls & {further_action_details?:string}).further_action_details ?? null,
         }),
       });
 
@@ -944,7 +947,7 @@ export default function ServiceCompletionWorkspace({
   const allItemsAssessed =
     normalizedItems.length > 0 && incompleteItems.length === 0;
 
-  const controlsComplete = [
+  const controlsComplete = (recommendationReview?.complete ?? true) && [
     controls.agreed_scope_completed,
     controls.visual_control_completed,
     controls.documentation_completed,
