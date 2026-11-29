@@ -20,9 +20,8 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
   const [statusBusy,setStatusBusy]=useState(false);
   const [statusError,setStatusError]=useState("");
   const [status, setStatus] = useState("completed");
-  const [maintenance, setMaintenance] = useState("");
+  const [maintenance, setMaintenance] = useState("none");
   const [note, setNote] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
   const [invoiceConfirmed, setInvoiceConfirmed] = useState(false);
   const [saved, setSaved] = useState(false);
   const notifyCompletion = status === "completed" || status === "closed";
@@ -30,7 +29,8 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
   const [saveError, setSaveError] = useState("");
   const [previewDate, setPreviewDate] = useState(closurePreviewDate);
   const outstandingOffers = offers.filter((offer) => ["utkast", "publisert"].includes(offer.status));
-  const errors = validateClosureDraft(status, maintenance, note);
+  const effectiveNote = note.trim() || (status === "completed" ? "Arbeidet fullført." : status === "closed" ? "Saken avsluttet." : "");
+  const errors = validateClosureDraft(status, maintenance, effectiveNote);
   const existingClosure = coreStatus.state === "available" && closureStatuses.some((item) => item.value === coreStatus.status);
   const fieldId = `case-closure-${inquiryId}`;
   const dateLabel = (value: string | null) => value ? value.split("-").reverse().join(".") : "Må beregnes i Core";
@@ -38,7 +38,7 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
   const submitClosure = async () => {
     if (
       saving || saved ||
-      !confirmed || (notifyCompletion && !invoiceConfirmed) ||
+      (notifyCompletion && !invoiceConfirmed) ||
       existingClosure ||
       coreStatus.state !== "available" ||
       errors.length > 0
@@ -58,7 +58,7 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
             inquiry_id: inquiryId,
             status,
             maintenance,
-            note: note.trim(),
+            note: effectiveNote,
             invoice_confirmed: notifyCompletion && invoiceConfirmed
           })
         }
@@ -122,7 +122,7 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
               <Dialog.Title className="text-lg font-bold">Avslutt sak #{inquiryId}</Dialog.Title>
               <Dialog.Close asChild><button type="button" aria-label="Lukk avslutningsdialog" className="rounded-lg p-2 hover:bg-slate-800"><X className="h-5 w-5" /></button></Dialog.Close>
             </div>
-            <Dialog.Description className="mt-2 text-xs text-slate-300">Velg avslutning og videre oppfølging. Registrer begrunnelse og bekreft avslutningen.</Dialog.Description>
+            <Dialog.Description className="mt-2 text-xs text-slate-300">Velg eventuell videre oppfølging og avslutt saken. Kunden beholder tilgang til dokumentasjonen.</Dialog.Description>
                         {saveError && (
               <p role="alert" className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-100">
                 {saveError}
@@ -155,12 +155,12 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
               <div role="status" className="space-y-2 rounded-xl border border-amber-500/30 p-3 text-xs text-amber-100">
                 {outstandingOffers.length > 0 && <p>Uavklarte tilbud: {outstandingOffers.map((offer) => `${offer.offer_number || `#${offer.id}`} (${offer.status})`).join(", ")}.</p>}
                 {pendingAdminSignature && <p>Det finnes arbeidsavtale som venter på administratorsignatur.</p>}
-                <p>Fullstendig kontroll av arbeidsavtaler, arbeidsoppgaver og eksisterende vedlikeholdsplaner er ikke tilgjengelig her. Fravær av flere varsler betyr ikke at alt er avklart.</p>
+                <p>Kontroll av øvrige åpne oppgaver og vedlikeholdsplaner er ikke bekreftet.</p>
               </div>
-              <label htmlFor={`${fieldId}-note`} className="block text-xs font-bold">Avslutningsnotat
-                <textarea id={`${fieldId}-note`} required value={note} onChange={(event) => setNote(event.target.value)} placeholder="Begrunn avslutningen og beskriv eventuell videre oppfølging" className="mt-2 min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm" />
+              <label htmlFor={`${fieldId}-note`} className="block text-xs font-bold">Avslutningsnotat {status === "stopped" ? "(påkrevd)" : "(valgfritt)"}
+                <textarea id={`${fieldId}-note`} required={status === "stopped"} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Eventuelle merknader" className="mt-2 min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm" />
               </label>
-              <label className="flex items-start gap-2 text-xs text-slate-200"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5" />Jeg har kontrollert status, uavklarte forhold og valg om videre oppfølging.</label>
+
               {notifyCompletion && <div className="space-y-2 rounded-xl border border-cyan-500/30 p-3 text-xs text-slate-200"><p className="font-bold text-cyan-200">Avslutningsvarsler</p><p>Kunden får SMS med takk, fakturainformasjon og personlig kundeportallenke (30 dager). Prosjektansvarlig får SMS og internt varsel. Betaling følges opp i Perun.</p><label className="flex items-start gap-2"><input type="checkbox" checked={invoiceConfirmed} onChange={e=>setInvoiceConfirmed(e.target.checked)} className="mt-0.5"/>Jeg bekrefter at arbeidet er ferdigstilt, relevante rapporter er publisert og faktura er sendt.</label></div>}
               {errors.length > 0 && <ul className="list-inside list-disc text-xs text-slate-400">{errors.map((error) => <li key={error}>{error}</li>)}</ul>}
               <div className="flex flex-wrap justify-end gap-2">
@@ -169,7 +169,7 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
                   type="submit"
                   disabled={
                     saving || saved ||
-                    !confirmed || (notifyCompletion && !invoiceConfirmed) ||
+                    (notifyCompletion && !invoiceConfirmed) ||
                     existingClosure ||
                     coreStatus.state !== "available" ||
                     errors.length > 0
