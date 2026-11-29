@@ -15,6 +15,10 @@ type Props = {
 /** Admin-only case view. Local preparation; no unverified write API is invoked. */
 export default function CaseClosureControl({ inquiryId, coreStatus, offers, pendingAdminSignature }: Props) {
   const [open, setOpen] = useState(false);
+  const [selectedStatus,setSelectedStatus]=useState("");
+  const [pauseReason,setPauseReason]=useState("customer");
+  const [statusBusy,setStatusBusy]=useState(false);
+  const [statusError,setStatusError]=useState("");
   const [status, setStatus] = useState("completed");
   const [maintenance, setMaintenance] = useState("");
   const [note, setNote] = useState("");
@@ -84,12 +88,32 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
     }
   };
 
+  const currentStatus=coreStatus.state==="available"?coreStatus.status:"";
+  const targetStatus=selectedStatus||currentStatus;
+  const changeStatus=async()=>{
+    if(statusBusy||!currentStatus||!targetStatus||targetStatus===currentStatus)return;
+    if(["completed","closed","stopped"].includes(targetStatus)){setStatus(targetStatus);setPreviewDate(closurePreviewDate());setOpen(true);return;}
+    setStatusBusy(true);setStatusError("");
+    try{
+      const res=await fetch(apiUrl("/admin_case_status_change.php"),{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,status:targetStatus,expected_status:currentStatus,reason:pauseReason})});
+      const result=await res.json();if(!res.ok||!result.success)throw Error(result.message||"Kunne ikke endre status.");
+      window.location.reload();
+    }catch(e){setStatusError(e instanceof Error?e.message:"Kunne ikke endre status.");}finally{setStatusBusy(false);}
+  };
   return (
-    <div className="mt-6 border-t border-white/10 pt-5">
+    <div className="mt-6 space-y-3 border-t border-white/10 pt-5">
+      <label className="block text-xs font-bold text-slate-200">Saksstatus
+        <select className="mt-2 w-full rounded-xl border border-slate-600 bg-slate-950 p-3 text-sm text-white" value={targetStatus} disabled={!currentStatus||existingClosure||statusBusy} onChange={e=>{setSelectedStatus(e.target.value);setStatusError("");}}>
+          {!currentStatus&&<option value="">Status utilgjengelig</option>}
+          <option value="active">Aktiv</option><option value="on_hold">På vent</option><option value="completed">Arbeidet fullført</option><option value="closed">Avsluttet</option><option value="stopped">Stanset / avbestilt</option>
+        </select>
+      </label>
+      {targetStatus==="on_hold"&&currentStatus!=="on_hold"&&<label className="block text-xs text-slate-300">Årsak til pause<select className="mt-2 w-full rounded-lg border border-slate-600 bg-slate-950 p-2" value={pauseReason} onChange={e=>setPauseReason(e.target.value)}><option value="customer">Avventer kunden</option><option value="insurance">Avventer forsikring</option><option value="third_parties">Avventer andre parter</option><option value="other">Annen årsak</option></select></label>}
+      {targetStatus!==currentStatus&&<button type="button" disabled={statusBusy||existingClosure} onClick={()=>void changeStatus()} className="w-full rounded-lg bg-cyan-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{statusBusy?"Lagrer…":"Endre status"}</button>}
+      {existingClosure&&<p className="text-xs text-slate-400">Avsluttet sak. Dokumentasjonen beholdes.</p>}
+      {statusError&&<p role="alert" className="text-xs text-red-300">{statusError}</p>}
       <Dialog.Root open={open} onOpenChange={(value) => { if (saving) return; if (!value && saved) { window.location.reload(); return; } if (value) setPreviewDate(closurePreviewDate()); setOpen(value); }}>
-        <Dialog.Trigger asChild>
-          <button type="button" className="w-full rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm font-bold text-rose-200 hover:bg-rose-500/20">Avslutt sak</button>
-        </Dialog.Trigger>
+
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[120] bg-black/80" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-[121] max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-slate-700 bg-[#171020] p-5 text-white shadow-xl"
