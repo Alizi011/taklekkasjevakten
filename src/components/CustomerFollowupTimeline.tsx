@@ -88,6 +88,8 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
         <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold text-emerald-300">Tilbud akseptert</span>
       </div>
       <div className="relative min-w-0">
+        <div aria-hidden="true" className="pointer-events-none absolute left-[12.5%] right-[12.5%] top-[18px] hidden h-[2px] bg-slate-700 sm:block" />
+        <div aria-hidden="true" className="pointer-events-none absolute left-[12.5%] top-[18px] hidden h-[2px] bg-emerald-500/60 sm:block" style={{width: report2Published && approved ? "75%" : performed && approved ? "50%" : approved ? "25%" : "0%"}} />
         <div className="relative grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-4">
           {labels.map((label, index) => {
             const done = index === 0 || (index === 1 && approved) || (index === 2 && performed) || (index === 3 && report2Published);
@@ -95,7 +97,7 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
             return (
               <div key={label} className="min-w-0">
                 <div className="flex min-w-0 flex-1 flex-col items-center text-center">
-                  <span className={`grid h-9 w-9 place-items-center rounded-full border text-xs font-black ${done ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300" : active ? "border-amber-400/60 bg-amber-500/15 text-amber-200 ring-4 ring-amber-500/5" : "border-slate-700 bg-slate-950 text-slate-500"}`}>{done ? <CheckCircle2 className="h-4 w-4" /> : active ? <Clock3 className="h-4 w-4" /> : index + 1}</span>
+                  <span className={`relative z-10 grid h-9 w-9 place-items-center rounded-full border text-xs font-black ${done ? "border-emerald-500/40 bg-[#123329] text-emerald-300" : active ? "border-amber-400/60 bg-[#362b16] text-amber-200 ring-4 ring-amber-500/5" : "border-slate-700 bg-slate-950 text-slate-500"}`}>{done ? <CheckCircle2 className="h-4 w-4" /> : active ? <Clock3 className="h-4 w-4" /> : index + 1}</span>
                   <p className={`mt-2 text-[10px] font-extrabold ${done ? "text-emerald-300" : active ? "text-amber-200" : "text-slate-500"}`}>{label}</p>
                   {index === 1 && (
                     <div className="mt-2 space-y-1 text-center">
@@ -116,7 +118,7 @@ export default function CustomerFollowupTimeline({ inquiryId, sessionToken, offe
                     </div>
                   )}
                 </div>
-                {index < labels.length - 1 && <div className={`hidden mt-[18px] h-px flex-1 ${index === 0 || (index === 1 && approved) ? "bg-emerald-500/35" : "bg-slate-800"}`} />}
+                
               </div>
             );
           })}
