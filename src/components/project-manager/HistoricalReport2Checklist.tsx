@@ -3,6 +3,18 @@ import { apiUrl } from "../../lib/api";
 import ServiceCompletionWorkspace from "./ServiceCompletionWorkspace";
 import type { WorkOverride } from "../AdminWorkOverride";
 
+const reviewHeading = "OPPFØLGING AV ANBEFALINGER FRA RAPPORT 1";
+const reviewStatuses = ["Ivaretatt","Delvis ivaretatt – tiltak gjenstår","Ikke bestilt – tiltak gjenstår","Bestilt, ikke utført","Ingen utbedring nødvendig","Ikke avklart"];
+function readReview(text: string, recommendations: string[]): Record<number,{status:string;note:string}> {
+  const out: Record<number,{status:string;note:string}> = {};
+  for (const block of text.split(/\n(?=- )/)) {
+    const match=block.match(/^- (.*?)\n  Vurdering: ([^\n]*)\n  Merknad: ([\s\S]*)$/);
+    if (!match) continue;
+    const index=recommendations.indexOf(match[1]);
+    if(index>=0 && reviewStatuses.includes(match[2])) out[index]={status:match[2],note:match[3].trim()};
+  }
+  return out;
+}
 type OfferScope = { id: number; number: string; title: string; description: string; items: string[] };
 function buildOfferScope(offer: any): OfferScope {
   const title = String(offer.title || "").trim();
@@ -59,6 +71,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
         const reportRes = await fetch(apiUrl("/reports.php?inquiry_id="+inquiryId),{credentials:"include",cache:"no-store",signal});
         const reportData = await reportRes.json();
         if (!reportRes.ok || !reportData.success) throw new Error(reportData.message || "Kunne ikke hente rapportgrunnlaget.");
+        let sourceRecommendations: string[] = [];
         {
           const token = adminPreview ? null : window.localStorage.getItem("taklekkasjevakten_project_manager_session");
           const offerRes = await fetch(apiUrl("/offers.php?inquiry_id="+inquiryId+"&all=1"), { credentials:"include",cache:"no-store",signal,headers:token?{"X-TLV-PM-Session":token}:{} });
@@ -71,7 +84,8 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
           if (!signal.aborted && reportData.report?.status==="publisert") {
             const published=String(reportData.report.admin_final||"");
             const section=published.match(/(?:^|\n)\s*(?:\d+[.)]\s*)?(?:ANBEFALTE TILTAK|ANBEFALINGER)\s*:?\s*\n([\s\S]*?)(?=\n\s*\d+[.)]\s*[A-ZÆØÅ]|$)/i)?.[1]||"";
-            setRecommendations(section.split(/\n+/).map(line=>line.trim()).filter(Boolean));
+            sourceRecommendations = section.split(/\n+/).map(line=>line.trim()).filter(Boolean);
+            setRecommendations(sourceRecommendations);
           }
         }
         if (!signal.aborted) {
@@ -87,7 +101,8 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
           if (!signal.aborted) {
             // An earlier finished completion does not attest this task. Require a fresh successful save/finalization in this session.
             setReady(false);
-            setDraft(report2.report?.ai_draft || "");
+            setDraft(String(report2.report?.ai_draft || "").split("\n\n"+reviewHeading+"\n")[0]);
+            setAssessments(readReview(String(completion.controls?.further_action_details || ""),sourceRecommendations));
           }
         }
       } catch(e) { if (!signal.aborted) setError(e instanceof Error ? e.message : "Kunne ikke hente kontrollisten."); }
@@ -96,11 +111,16 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
     return () => controller.abort();
   },[inquiryId,adminPreview]);
   const recommendationsReady = recommendations.every((_,i)=>Boolean(assessments[i]?.status) && Boolean(assessments[i]?.note.trim()));
+  const recommendationReview = recommendations.length ? {
+    text: recommendations.map((item,i)=>"- "+item+"\n  Vurdering: "+(assessments[i]?.status||"Ikke vurdert")+"\n  Merknad: "+(assessments[i]?.note||"")).join("\n"),
+    hasRemaining: recommendations.some((_,i)=>!["Ivaretatt","Ingen utbedring nødvendig"].includes(assessments[i]?.status||"")),
+    complete: recommendationsReady
+  } : undefined;
   const submit = async () => {
     if (adminPreview || sending || !ready || !draft.trim() || !recommendationsReady) return;
     setSending(true); setNotice(""); setError("");
     try {
-      const recommendationText = recommendations.length ? "\n\nOPPFØLGING AV ANBEFALINGER FRA RAPPORT 1\n\n"+recommendations.map((item,i)=>"- "+item+"\n  Vurdering: "+assessments[i].status+". "+assessments[i].note).join("\n\n") : "";
+      const recommendationText = recommendationReview ? "\n\n"+reviewHeading+"\n\n"+recommendationReview.text : "";
       const res=await fetch(apiUrl("/project_manager_work_override.php"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,action:"submit_report2",draft:draft.trim()+recommendationText,session_token:window.localStorage.getItem("taklekkasjevakten_project_manager_session")||""})});
       const data=await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Kunne ikke sende Rapport 2.");
@@ -117,8 +137,8 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
       {work && <p className="text-sm text-emerald-300">Utført arbeid: {work.work_type} · {work.started_on} – {work.completed_on}</p>}
       {loading && <p role="status">Henter kontrollgrunnlaget …</p>}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
-      {work && !loading && !error && recommendations.length>0 && <details className="rounded-xl border border-amber-500/35 p-4"><summary className="cursor-pointer font-bold">Anbefalinger fra publisert Rapport 1</summary><p className="mt-2 text-xs text-slate-300">Faglig referanse, ikke bestilt arbeidsomfang. Vurder hvilke anbefalinger som er helt eller delvis ivaretatt og hva som gjenstår.</p>{recommendations.map((item,i)=><div key={i} className="mt-3 space-y-2 border-t border-slate-700 pt-3"><p className="text-sm">{item}</p><select aria-label="Status for anbefaling" disabled={adminPreview} value={assessments[i]?.status||""} onChange={e=>setAssessments(prev=>({...prev,[i]:{status:e.target.value,note:prev[i]?.note||""}}))} className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs"><option value="">Velg faglig vurdering</option>{["Ivaretatt","Delvis ivaretatt – tiltak gjenstår","Ikke bestilt – tiltak gjenstår","Bestilt, ikke utført","Ingen utbedring nødvendig","Ikke avklart"].map(s=><option key={s}>{s}</option>)}</select><textarea aria-label="Begrunnelse og gjenværende tiltak" disabled={adminPreview} value={assessments[i]?.note||""} onChange={e=>setAssessments(prev=>({...prev,[i]:{status:prev[i]?.status||"",note:e.target.value}}))} placeholder="Dokumentert resultat og eventuelle gjenværende tiltak" className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs" rows={2}/></div>)}</details>}
-      {work && !loading && !error && <ServiceCompletionWorkspace inquiryId={inquiryId} reportText={reportText} historicalWork={work} offerScope={offerScope} readOnly={adminPreview} onChanged={adminPreview ? undefined : () => setReady(false)} onFinished={adminPreview ? undefined : () => setReady(true)}/>}
+      {work && !loading && !error && recommendations.length>0 && <details className="rounded-xl border border-amber-500/35 p-4"><summary className="cursor-pointer font-bold">Anbefalinger fra publisert Rapport 1</summary><p className="mt-2 text-xs text-slate-300">Faglig referanse, ikke bestilt arbeidsomfang. Vurder hvilke anbefalinger som er helt eller delvis ivaretatt og hva som gjenstår.</p>{recommendations.map((item,i)=><div key={i} className="mt-3 space-y-2 border-t border-slate-700 pt-3"><p className="text-sm">{item}</p><select aria-label="Status for anbefaling" disabled={adminPreview} value={assessments[i]?.status||""} onChange={e=>{setReady(false);setAssessments(prev=>({...prev,[i]:{status:e.target.value,note:prev[i]?.note||""}}));}} className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs"><option value="">Velg faglig vurdering</option>{reviewStatuses.map(s=><option key={s}>{s}</option>)}</select><textarea aria-label="Begrunnelse og gjenværende tiltak" disabled={adminPreview} value={assessments[i]?.note||""} onChange={e=>{setReady(false);setAssessments(prev=>({...prev,[i]:{status:prev[i]?.status||"",note:e.target.value}}));}} placeholder="Dokumentert resultat og eventuelle gjenværende tiltak" className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs" rows={2}/></div>)}</details>}
+      {work && !loading && !error && <ServiceCompletionWorkspace inquiryId={inquiryId} reportText={reportText} historicalWork={work} offerScope={offerScope} recommendationReview={recommendationReview} readOnly={adminPreview} onChanged={adminPreview ? undefined : () => setReady(false)} onFinished={adminPreview ? undefined : () => setReady(true)}/>}
       {!adminPreview && !ready && !loading && !error && work && <p className="rounded-xl border border-amber-500/30 p-3 text-xs text-amber-200">Kontroller tiltak og bilder, og ferdigstill kontrollisten før rapporten sendes. Tidligere ferdigmelding er ikke tilstrekkelig.</p>}
       {!adminPreview && ready && !loading && !error && <section className="space-y-3 rounded-xl border border-emerald-500/30 p-4">
         <h2 className="font-bold">Rapport 2 – utførelsesrapport</h2>
