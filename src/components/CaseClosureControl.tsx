@@ -17,6 +17,7 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
   const [open, setOpen] = useState(false);
   const [selectedStatus,setSelectedStatus]=useState("");
   const [pauseReason,setPauseReason]=useState("customer");
+  const [pauseDays,setPauseDays]=useState("90");
   const [statusBusy,setStatusBusy]=useState(false);
   const [statusError,setStatusError]=useState("");
   const [status, setStatus] = useState("completed");
@@ -92,10 +93,11 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
   const targetStatus=selectedStatus||currentStatus;
   const changeStatus=async()=>{
     if(statusBusy||!currentStatus||!targetStatus||targetStatus===currentStatus)return;
+    if(targetStatus==="on_hold" && (!Number.isInteger(Number(pauseDays)) || Number(pauseDays)<1 || Number(pauseDays)>3650)){setStatusError("Velg en ventefrist mellom 1 og 3650 dager.");return;}
     if(["completed","closed","stopped"].includes(targetStatus)){setStatus(targetStatus);setPreviewDate(closurePreviewDate());setOpen(true);return;}
     setStatusBusy(true);setStatusError("");
     try{
-      const res=await fetch(apiUrl("/admin_case_status_change.php"),{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,status:targetStatus,expected_status:currentStatus,reason:pauseReason})});
+      const res=await fetch(apiUrl("/admin_case_status_change.php"),{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,status:targetStatus,expected_status:currentStatus,reason:pauseReason,pause_days:Number(pauseDays)})});
       const result=await res.json();if(!res.ok||!result.success)throw Error(result.message||"Kunne ikke endre status.");
       window.location.reload();
     }catch(e){setStatusError(e instanceof Error?e.message:"Kunne ikke endre status.");}finally{setStatusBusy(false);}
@@ -109,6 +111,7 @@ export default function CaseClosureControl({ inquiryId, coreStatus, offers, pend
         </select>
       </label>
       {targetStatus==="on_hold"&&currentStatus!=="on_hold"&&<label className="block text-xs text-slate-300">Årsak til pause<select className="mt-2 w-full rounded-lg border border-slate-600 bg-slate-950 p-2" value={pauseReason} onChange={e=>setPauseReason(e.target.value)}><option value="customer">Avventer kunden</option><option value="insurance">Avventer forsikring</option><option value="third_parties">Avventer andre parter</option><option value="other">Annen årsak</option></select></label>}
+      {targetStatus==="on_hold"&&currentStatus!=="on_hold"&&<label className="block text-xs text-slate-300">Ventefrist (dager)<input type="number" min={1} max={3650} step={1} value={pauseDays} onChange={e=>setPauseDays(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"/><span className="mt-1 block text-slate-400">{pauseReason==="customer"?"Standard 90 dager. Fristen registreres i Core.":"Frist for ny administrativ vurdering, ikke automatisk avslutning."}</span></label>}
       {targetStatus!==currentStatus&&<button type="button" disabled={statusBusy||existingClosure} onClick={()=>void changeStatus()} className="w-full rounded-lg bg-cyan-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{statusBusy?"Lagrer…":"Endre status"}</button>}
       {existingClosure&&<p className="text-xs text-slate-400">Avsluttet sak. Dokumentasjonen beholdes.</p>}
       {statusError&&<p role="alert" className="text-xs text-red-300">{statusError}</p>}
