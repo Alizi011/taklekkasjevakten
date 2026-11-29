@@ -4647,6 +4647,7 @@ export default function CustomerDashboard({
               sessionToken={previewMode ? "" : (window.localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY) || "")}
               offerAccepted={followupOfferAccepted}
               report2Published={Boolean(completionReportPublished)}
+              workCompleted={Boolean(actualWorkLabel)}
               refreshKey={agreementSignerRefresh}
               previewMode={previewMode}
               onOpenAgreement={() => setAgreementPdfOpen(true)}
