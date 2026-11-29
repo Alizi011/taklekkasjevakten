@@ -3854,6 +3854,7 @@ export default function InquiryDetail({
 )}
 
                   {actualWork && !directProcessOffer && <div className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,42%)] items-start gap-2 rounded-xl border border-emerald-500/30 p-3"><div className="min-w-0"><p className="text-sm font-bold text-emerald-300">Arbeid utført</p><p className="mt-1 text-[11px] text-slate-400">{formatDate(actualWork.completed_on)}</p></div><button type="button" onClick={()=>openSpecificReport("rapport2")} className="max-w-full break-words text-right text-xs font-semibold leading-snug text-cyan-300 hover:underline">{completionReport?.status === "publisert" && completionReport.pdf_url ? "Rapport 2 – PDF →" : "Rapport 2 – Utførelsesrapport →"}</button></div>}
+                  {!directProcessOffer && acceptedRepairOffer && !actualWork && !workDocumented && !isCaseClosed && !isAdminPaused && <button type="button" onClick={() => { setRightPanelTab("override"); requestAnimationFrame(() => { const el = document.getElementById(`work-registration-${inquiryId}`) as HTMLDetailsElement | null; if (el) { el.open = true; el.scrollIntoView({behavior:"smooth",block:"start"}); } }); }} className="mt-4 w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left text-xs font-bold text-amber-200 hover:bg-amber-500/20">Registrer utført arbeid / etterspør Rapport 2 →</button>}
                   <button type="button" onClick={() => setRightPanelTab("details")} className="mt-4 text-xs font-bold text-cyan-300 hover:underline">Se saksdetaljer →</button>
 </div>
               )}
