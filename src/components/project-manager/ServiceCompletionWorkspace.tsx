@@ -89,6 +89,17 @@ interface Props {
 
 const boolValue = (value: unknown) => Boolean(Number(value));
 
+function operationGuidance(title:string): {check:string;photo:string;prompt:string} {
+  if (/midlertidig.*(?:tett|pipe)|(?:pipe|skorstein).*midlertidig/i.test(title)) return {check:"Avgrens hvilken pipe og hvilke overganger som er behandlet. Beskriv materialer, synlig resultat og begrensninger. Midlertidig tetting er ikke det samme som permanent utbedring.",photo:"Oversiktsbilde av aktuell pipe, detalj av overgangen før og etter tiltak, og eventuelle resterende åpninger eller skader.",prompt:"Behandlet pipe/område: \nUtført tiltak og materialer: \nKontrollmetode og resultat: \nBegrensninger og permanent tiltak som gjenstår: "};
+  if (/rydding|opprydding|borttransport|avfall/i.test(title)) return {check:"Kontroller at arbeidsområdet er ryddet, løst avfall fjernet og eventuelle rester eller begrensninger registrert.",photo:"Oversiktsbilde av ferdig ryddet arbeidsområde ved behov.",prompt:"Område kontrollert: \nAvfall håndtert / eventuelle rester: "};
+  if (/fotodokumentasjon|dokumentasjon/i.test(title)) return {check:"Kontroller at bildene viser riktig arbeidsområde og relevante faser. Manglende før- eller underveisbilder skal opplyses, ikke rekonstrueres.",photo:"Velg representative før-, underveis- og etterbilder med forklarende bildetekst.",prompt:"Tilgjengelig bildedokumentasjon: \nEventuelle manglende faser eller begrensninger: "};
+  if (/sluttkontroll/i.test(title)) return {check:"Sammenhold utført arbeid med akseptert tilbud. Registrer hva som er kontrollert, avvik og eventuelle begrensninger. Ikke bekreft funksjonstest som ikke er utført.",photo:"Oversiktsbilder og detaljer av ferdig arbeid, eventuelt dokumenterte avvik.",prompt:"Kontrollerte områder og metode: \nResultat og avvik: \nEventuell videre oppfølging: "};
+  if (/^(åpning|tilrettelegging|kontroll og avgrensning|oppmåling|demontering)/i.test(title)) return {check:"Beskriv faktisk tilgang, skadeomfang eller demontert materiale. Oppgi eventuelle skjulte forhold og avvik fra tilbudet. Arbeidsoperasjonen i seg selv behøver ikke ny TG.",photo:"Oversikt og detaljer som viser arbeidsområdet, avdekkede forhold og faktisk omfang.",prompt:"Område og omfang: \nObserverte forhold: \nAvvik eller avgrensninger: "};
+  if (/rupanel|råte|takstol|sperr|konstruksjon|sløyf|lekt|undertak/i.test(title)) return {check:"Beskriv hvilke konstruksjonsdeler som er behandlet, og om de er reparert, skiftet eller forsterket. Oppgi omfang, innfesting og eventuelle faglige avklaringer. Vurder bare tilgjengelige og kontrollerte deler.",photo:"Skade før arbeid, åpnet konstruksjon, materialer og innfesting underveis, og ferdig resultat før tildekking dersom dokumentert.",prompt:"Berørt konstruksjon og skadeomfang: \nUtført reparasjon / utskifting: \nKontrollert resultat: \nEventuelle resterende eller skjulte forhold: "};
+  if (/pipe|skorstein|murverk|beslag|tetting|gjennomføring/i.test(title)) return {check:"Angi hvilken detalj som er behandlet, omfang og metode. Kontroller synlige tilslutninger og registrer begrensninger. Skill mellom visuelt resultat og dokumentert tetthetsprøving.",photo:"Oversikt, relevante detaljer før og etter, og eventuelle skjøter eller avvik.",prompt:"Behandlet detalj: \nMetode og materialer: \nKontrollert resultat: \nAvvik og begrensninger: "};
+  return {check:"Sammenhold arbeidsoperasjonen med akseptert tilbud. Beskriv hva som faktisk er gjort, kontrollmetode, avvik og eventuelle gjenværende forhold.",photo:"Representative bilder av området før, under og etter arbeid dersom tilgjengelig.",prompt:"Utført arbeid og omfang: \nKontrollmetode og resultat: \nAvvik eller gjenværende tiltak: "};
+}
+
 function normalizeWorkItem(item: WorkItem): WorkItem {
   let resultStatus = item.result_status || "ikke_vurdert";
   let resultTg = item.result_tg || "ikke_vurdert";
@@ -1226,6 +1237,17 @@ export default function ServiceCompletionWorkspace({
                           </div>
                         )}
 
+                        <details key={item.title+"-guidance"} className="mb-4 rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3">
+                          <summary className="cursor-pointer text-xs font-bold text-cyan-200">Veiledning · hva skal jeg kontrollere?</summary>
+                          <div className="mt-3 space-y-2 text-xs leading-relaxed text-slate-300">
+                            <p><strong>Kontroll:</strong> {operationGuidance(item.title).check}</p>
+                            <p><strong>Bilder:</strong> {operationGuidance(item.title).photo}</p>
+                            <p><strong>Utførelse:</strong> Velg Utført når avtalt operasjon er gjennomført, Delvis når noe gjenstår, og Ikke utført når den ikke er gjennomført. Beskriv hvorfor ved avvik.</p>
+                            {needsTechnicalResult(item) && <p><strong>Resultat og TG:</strong> Vurder den aktuelle bygningsdelens dokumenterte tilstand etter arbeidet, ikke bare om operasjonen er gjennomført. TG0–TG3 skal velges faglig; midlertidig tetting eller utskifting alene avgjør ikke TG.</p>}
+                            <button type="button" disabled={saving || Boolean(uploadingKey) || Boolean(item.comment?.trim())} onClick={()=>patchItem(index,{comment:operationGuidance(item.title).prompt})} className="rounded-lg border border-cyan-500/30 px-3 py-2 font-bold text-cyan-200 disabled:opacity-40">Sett inn kommentarstruktur</button>
+                            {item.comment?.trim() && <p className="text-slate-400">Eksisterende kommentar beholdes. Malen kan bare settes inn i et tomt felt.</p>}
+                          </div>
+                        </details>
                         <div className="grid gap-5 lg:grid-cols-2">
                           <div>
                             <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">
