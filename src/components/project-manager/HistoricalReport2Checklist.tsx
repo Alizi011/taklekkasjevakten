@@ -15,6 +15,16 @@ function readReview(text: string, recommendations: string[]): Record<number,{sta
   }
   return out;
 }
+type ExecutionItem = { title:string; item_status:string; result_status?:string; result_tg?:string; comment?:string|null };
+const topicRules: RegExp[] = [/råte|rupanel|sperr|takstol|sløyf|lekt|konstruksjonsvirke|undertak(?!ets lufting)/i,/pipe|skorstein|murverk|beslag/i,/primærtekking|takplate|takstein|algevekst|mose/i,/snøfang|taksikring/i,/takrenne|nedløp|taksluk/i,/lufting|ventilasjon/i];
+function relatedOperations(finding:string,items:ExecutionItem[]) {
+  const topics=topicRules.filter(rule=>rule.test(finding));
+  return items.filter(item=>topics.some(rule=>rule.test(item.title)));
+}
+function publishedFindings(text:string):string[] {
+  const section=text.match(/(?:^|\n)\s*(?:\d+[.)]\s*)?REGISTRERTE FORHOLD OG FAGLIG VURDERING\s*:?\s*\n([\s\S]*?)(?=\n\s*\d+[.)]\s*[A-ZÆØÅ]|$)/i)?.[1]||"";
+  return section.split(/\n+/).map(line=>line.trim()).filter(line=>/^[-•]/.test(line)&&/\bTG[0-3]\b/i.test(line)).map(line=>line.replace(/^[-•]\s*/,""));
+}
 type OfferScope = { id: number; number: string; title: string; description: string; items: string[] };
 function buildOfferScope(offer: any): OfferScope {
   const title = String(offer.title || "").trim();
@@ -50,6 +60,8 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
   const [reportText,setReportText] = useState("");
   const [offerScope,setOfferScope] = useState<OfferScope|null>(null);
   const [recommendations,setRecommendations] = useState<string[]>([]);
+  const [findings,setFindings] = useState<string[]>([]);
+  const [executionItems,setExecutionItems] = useState<ExecutionItem[]>([]);
   const [assessments,setAssessments] = useState<Record<number,{status:string;note:string}>>({});
   const [ready,setReady] = useState(false);
   const [draft,setDraft] = useState("");
@@ -60,7 +72,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    setLoading(true); setError(""); setWork(null); setOfferScope(null); setRecommendations([]); setAssessments({}); setReady(false); setDraft("");
+    setLoading(true); setError(""); setWork(null); setOfferScope(null); setRecommendations([]); setFindings([]); setExecutionItems([]); setAssessments({}); setReady(false); setDraft("");
     void (async () => {
       try {
         const res = adminPreview
@@ -86,6 +98,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
             const section=published.match(/(?:^|\n)\s*(?:\d+[.)]\s*)?(?:ANBEFALTE TILTAK|ANBEFALINGER)\s*:?\s*\n([\s\S]*?)(?=\n\s*\d+[.)]\s*[A-ZÆØÅ]|$)/i)?.[1]||"";
             sourceRecommendations = section.split(/\n+/).map(line=>line.trim()).filter(Boolean);
             setRecommendations(sourceRecommendations);
+            setFindings(publishedFindings(published));
           }
         }
         if (!signal.aborted) {
@@ -101,7 +114,7 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
           if (!signal.aborted) {
             // An earlier finished completion does not attest this task. Require a fresh successful save/finalization in this session.
             setReady(false);
-            setDraft(String(report2.report?.ai_draft || "").split("\n\n"+reviewHeading+"\n")[0]);
+            setDraft(String(report2.report?.ai_draft || "").split(/\n\n(?:SAMMENLIGNING MED RAPPORT 1|OPPFØLGING AV ANBEFALINGER FRA RAPPORT 1)\n/)[0]);
             setAssessments(readReview(String(completion.controls?.further_action_details || ""),sourceRecommendations));
           }
         }
@@ -121,7 +134,8 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
     setSending(true); setNotice(""); setError("");
     try {
       const recommendationText = recommendationReview ? "\n\n"+reviewHeading+"\n\n"+recommendationReview.text : "";
-      const res=await fetch(apiUrl("/project_manager_work_override.php"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,action:"submit_report2",draft:draft.trim()+recommendationText,session_token:window.localStorage.getItem("taklekkasjevakten_project_manager_session")||""})});
+      const comparisonText = findings.length ? "\n\nSAMMENLIGNING MED RAPPORT 1\n\n"+findings.map(finding=>"- "+finding+"\n  Mulig sammenheng med R2: "+(relatedOperations(finding,executionItems).map(item=>item.title+" ("+(item.item_status==="utfort"?"utført":item.item_status==="delvis_utfort"?"delvis utført":item.item_status==="ikke_utfort"?"ikke utført":"ikke vurdert")+")").join("; ")||"Ingen automatisk kobling")+". Faglig konklusjon fremgår av vurderingene nedenfor.").join("\n\n") : "";
+      const res=await fetch(apiUrl("/project_manager_work_override.php"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({inquiry_id:inquiryId,action:"submit_report2",draft:draft.trim()+comparisonText+recommendationText,session_token:window.localStorage.getItem("taklekkasjevakten_project_manager_session")||""})});
       const data=await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Kunne ikke sende Rapport 2.");
       setNotice("Rapport 2 er sendt til administrator.");
@@ -137,8 +151,9 @@ export default function HistoricalReport2Checklist({ inquiryId, address, adminPr
       {work && <p className="text-sm text-emerald-300">Utført arbeid: {work.work_type} · {work.started_on} – {work.completed_on}</p>}
       {loading && <p role="status">Henter kontrollgrunnlaget …</p>}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
+      {work && !loading && !error && findings.length>0 && <section className="rounded-xl border border-slate-700 p-4"><h2 className="font-bold">Sammenligning av Rapport 1 og Rapport 2</h2><p className="mt-1 text-xs text-slate-400">Automatiske forslag basert på tema. Treff er ikke dokumentasjon på at hele avviket er utbedret. Opprinnelig TG beholdes.</p>{findings.map(finding=>{const matches=relatedOperations(finding,executionItems);return <div key={finding} className="mt-3 border-t border-slate-700 pt-3"><p className="text-sm font-bold">{finding}</p>{matches.length ? matches.map(item=><p key={item.title} className="mt-1 text-xs text-slate-300">{item.title} · {item.item_status==="utfort"?"Utført":item.item_status==="delvis_utfort"?"Delvis utført":item.item_status==="ikke_utfort"?"Ikke utført":"Ikke vurdert"}</p>):<p className="mt-1 text-xs text-amber-300">Ingen automatisk kobling til avtalt arbeid</p>}</div>})}</section>}
       {work && !loading && !error && recommendations.length>0 && <details className="rounded-xl border border-amber-500/35 p-4"><summary className="cursor-pointer font-bold">Anbefalinger fra publisert Rapport 1</summary><p className="mt-2 text-xs text-slate-300">Faglig referanse, ikke bestilt arbeidsomfang. Vurder hvilke anbefalinger som er helt eller delvis ivaretatt og hva som gjenstår.</p>{recommendations.map((item,i)=><div key={i} className="mt-3 space-y-2 border-t border-slate-700 pt-3"><p className="text-sm">{item}</p><select aria-label="Status for anbefaling" disabled={adminPreview} value={assessments[i]?.status||""} onChange={e=>{setReady(false);setAssessments(prev=>({...prev,[i]:{status:e.target.value,note:prev[i]?.note||""}}));}} className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs"><option value="">Velg faglig vurdering</option>{reviewStatuses.map(s=><option key={s}>{s}</option>)}</select><textarea aria-label="Begrunnelse og gjenværende tiltak" disabled={adminPreview} value={assessments[i]?.note||""} onChange={e=>{setReady(false);setAssessments(prev=>({...prev,[i]:{status:prev[i]?.status||"",note:e.target.value}}));}} placeholder="Dokumentert resultat og eventuelle gjenværende tiltak" className="w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-xs" rows={2}/></div>)}</details>}
-      {work && !loading && !error && <ServiceCompletionWorkspace inquiryId={inquiryId} reportText={reportText} historicalWork={work} offerScope={offerScope} recommendationReview={recommendationReview} readOnly={adminPreview} onChanged={adminPreview ? undefined : () => setReady(false)} onFinished={adminPreview ? undefined : () => setReady(true)}/>}
+      {work && !loading && !error && <ServiceCompletionWorkspace inquiryId={inquiryId} reportText={reportText} historicalWork={work} offerScope={offerScope} onScopeItems={setExecutionItems} recommendationReview={recommendationReview} readOnly={adminPreview} onChanged={adminPreview ? undefined : () => setReady(false)} onFinished={adminPreview ? undefined : () => setReady(true)}/>}
       {!adminPreview && !ready && !loading && !error && work && <p className="rounded-xl border border-amber-500/30 p-3 text-xs text-amber-200">Kontroller tiltak og bilder, og ferdigstill kontrollisten før rapporten sendes. Tidligere ferdigmelding er ikke tilstrekkelig.</p>}
       {!adminPreview && ready && !loading && !error && <section className="space-y-3 rounded-xl border border-emerald-500/30 p-4">
         <h2 className="font-bold">Rapport 2 – utførelsesrapport</h2>
