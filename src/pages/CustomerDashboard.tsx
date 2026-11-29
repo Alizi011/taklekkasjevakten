@@ -1,5 +1,6 @@
 import CustomerAgreementSchedule from "@/components/CustomerAgreementSchedule";
 import CustomerFollowupTimeline from "@/components/CustomerFollowupTimeline";
+import CustomerPendingAgreements from "@/components/CustomerPendingAgreements";
 import CustomerAgreementSigners from "../components/CustomerAgreementSigners";
 import { UsersRound } from "lucide-react";
 import CustomerMemberActivation from "../components/CustomerMemberActivation";
@@ -3916,6 +3917,15 @@ export default function CustomerDashboard({
           )}
 
           <div className={customerPortalView === "overview" ? "contents" : "hidden"}>
+          {customerPortalView === "overview" && (
+            <CustomerPendingAgreements
+              inquiryId={Number(inq.id)}
+              sessionToken={previewMode ? "" : (window.localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY) || "")}
+              previewMode={previewMode}
+              refreshKey={agreementSignerRefresh}
+              onOpenAgreement={() => { setOffersTab("current"); openCustomerPortalView("offers"); }}
+            />
+          )}
 
         <section className="overflow-hidden rounded-[28px] border border-slate-800 bg-[#0b0f17] shadow-xl">
           <div className="grid lg:grid-cols-[minmax(0,1fr)_330px]">
