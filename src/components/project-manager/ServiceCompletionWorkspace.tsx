@@ -89,16 +89,6 @@ interface Props {
 
 const boolValue = (value: unknown) => Boolean(Number(value));
 
-function operationGuidance(title:string): {check:string;photo:string;prompt:string} {
-  if (/midlertidig.*(?:tett|pipe)|(?:pipe|skorstein).*midlertidig/i.test(title)) return {check:"Avgrens hvilken pipe og hvilke overganger som er behandlet. Beskriv materialer, synlig resultat og begrensninger. Midlertidig tetting er ikke det samme som permanent utbedring.",photo:"Oversiktsbilde av aktuell pipe, detalj av overgangen før og etter tiltak, og eventuelle resterende åpninger eller skader.",prompt:"Behandlet pipe/område: \nUtført tiltak og materialer: \nKontrollmetode og resultat: \nBegrensninger og permanent tiltak som gjenstår: "};
-  if (/rydding|opprydding|borttransport|avfall/i.test(title)) return {check:"Kontroller at arbeidsområdet er ryddet, løst avfall fjernet og eventuelle rester eller begrensninger registrert.",photo:"Oversiktsbilde av ferdig ryddet arbeidsområde ved behov.",prompt:"Område kontrollert: \nAvfall håndtert / eventuelle rester: "};
-  if (/fotodokumentasjon|dokumentasjon/i.test(title)) return {check:"Kontroller at bildene viser riktig arbeidsområde og relevante faser. Manglende før- eller underveisbilder skal opplyses, ikke rekonstrueres.",photo:"Velg representative før-, underveis- og etterbilder med forklarende bildetekst.",prompt:"Tilgjengelig bildedokumentasjon: \nEventuelle manglende faser eller begrensninger: "};
-  if (/sluttkontroll/i.test(title)) return {check:"Sammenhold utført arbeid med akseptert tilbud. Registrer hva som er kontrollert, avvik og eventuelle begrensninger. Ikke bekreft funksjonstest som ikke er utført.",photo:"Oversiktsbilder og detaljer av ferdig arbeid, eventuelt dokumenterte avvik.",prompt:"Kontrollerte områder og metode: \nResultat og avvik: \nEventuell videre oppfølging: "};
-  if (/^(åpning|tilrettelegging|kontroll og avgrensning|oppmåling|demontering)/i.test(title)) return {check:"Beskriv faktisk tilgang, skadeomfang eller demontert materiale. Oppgi eventuelle skjulte forhold og avvik fra tilbudet. Arbeidsoperasjonen i seg selv behøver ikke ny TG.",photo:"Oversikt og detaljer som viser arbeidsområdet, avdekkede forhold og faktisk omfang.",prompt:"Område og omfang: \nObserverte forhold: \nAvvik eller avgrensninger: "};
-  if (/rupanel|råte|takstol|sperr|konstruksjon|sløyf|lekt|undertak/i.test(title)) return {check:"Beskriv hvilke konstruksjonsdeler som er behandlet, og om de er reparert, skiftet eller forsterket. Oppgi omfang, innfesting og eventuelle faglige avklaringer. Vurder bare tilgjengelige og kontrollerte deler.",photo:"Skade før arbeid, åpnet konstruksjon, materialer og innfesting underveis, og ferdig resultat før tildekking dersom dokumentert.",prompt:"Berørt konstruksjon og skadeomfang: \nUtført reparasjon / utskifting: \nKontrollert resultat: \nEventuelle resterende eller skjulte forhold: "};
-  if (/pipe|skorstein|murverk|beslag|tetting|gjennomføring/i.test(title)) return {check:"Angi hvilken detalj som er behandlet, omfang og metode. Kontroller synlige tilslutninger og registrer begrensninger. Skill mellom visuelt resultat og dokumentert tetthetsprøving.",photo:"Oversikt, relevante detaljer før og etter, og eventuelle skjøter eller avvik.",prompt:"Behandlet detalj: \nMetode og materialer: \nKontrollert resultat: \nAvvik og begrensninger: "};
-  return {check:"Sammenhold arbeidsoperasjonen med akseptert tilbud. Beskriv hva som faktisk er gjort, kontrollmetode, avvik og eventuelle gjenværende forhold.",photo:"Representative bilder av området før, under og etter arbeid dersom tilgjengelig.",prompt:"Utført arbeid og omfang: \nKontrollmetode og resultat: \nAvvik eller gjenværende tiltak: "};
-}
 
 function normalizeWorkItem(item: WorkItem): WorkItem {
   let resultStatus = item.result_status || "ikke_vurdert";
@@ -1237,17 +1227,6 @@ export default function ServiceCompletionWorkspace({
                           </div>
                         )}
 
-                        <details key={item.title+"-guidance"} className="mb-4 rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3">
-                          <summary className="cursor-pointer text-xs font-bold text-cyan-200">Veiledning · hva skal jeg kontrollere?</summary>
-                          <div className="mt-3 space-y-2 text-xs leading-relaxed text-slate-300">
-                            <p><strong>Kontroll:</strong> {operationGuidance(item.title).check}</p>
-                            <p><strong>Bilder:</strong> {operationGuidance(item.title).photo}</p>
-                            <p><strong>Utførelse:</strong> Velg Utført når avtalt operasjon er gjennomført, Delvis når noe gjenstår, og Ikke utført når den ikke er gjennomført. Beskriv hvorfor ved avvik.</p>
-                            {needsTechnicalResult(item) && <p><strong>Resultat og TG:</strong> Vurder den aktuelle bygningsdelens dokumenterte tilstand etter arbeidet, ikke bare om operasjonen er gjennomført. TG0–TG3 skal velges faglig; midlertidig tetting eller utskifting alene avgjør ikke TG.</p>}
-                            <button type="button" disabled={saving || Boolean(uploadingKey) || Boolean(item.comment?.trim())} onClick={()=>patchItem(index,{comment:operationGuidance(item.title).prompt})} className="rounded-lg border border-cyan-500/30 px-3 py-2 font-bold text-cyan-200 disabled:opacity-40">Sett inn kommentarstruktur</button>
-                            {item.comment?.trim() && <p className="text-slate-400">Eksisterende kommentar beholdes. Malen kan bare settes inn i et tomt felt.</p>}
-                          </div>
-                        </details>
                         <div className="grid gap-5 lg:grid-cols-2">
                           <div>
                             <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">
@@ -1388,8 +1367,8 @@ export default function ServiceCompletionWorkspace({
                                 </div>
 
                                 <div className="flex flex-wrap gap-2">
-                                  <button type="button" disabled={Boolean(uploadingKey)} onClick={()=>{if(readOnly || saving || pendingImage || pendingAudio)return;setPhotoMenu(photoMenu===index?null:index);setProjectPicker(null);}} className="inline-flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-[10px] font-black text-blue-300">
-                                    <Camera className="h-3.5 w-3.5"/> + Bilde
+                                  <button type="button" disabled={Boolean(uploadingKey)} onClick={()=>{if(readOnly || saving || pendingImage || pendingAudio)return;setPhotoMenu(photoMenu===index?null:index);setProjectPicker(photoMenu===index?null:index);}} className="inline-flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-[10px] font-black text-blue-300">
+                                    <Camera className="h-3.5 w-3.5"/> Legg til bilder
                                   </button>
 
                                   <label
@@ -1415,16 +1394,16 @@ export default function ServiceCompletionWorkspace({
                               </div>
 
                               {photoMenu===index && <div className="mt-3 space-y-2 rounded-xl border border-blue-500/30 p-3">
-                                <p className="text-xs font-bold">Velg bildekilde</p>
+                                <p className="text-xs font-bold">Bilder fra prosjektet eller nye bilder</p>
                                 <div className="grid gap-2 sm:grid-cols-3">
                                   {["Ta bilde","Velg fra bildebibliotek"].map((label,n)=><label key={label} className="cursor-pointer rounded-lg border border-slate-600 p-3 text-center text-xs font-bold">
                                     {label}<input type="file" accept="image/*" capture={n===0?"environment":undefined} multiple={n===1} className="hidden" disabled={Boolean(uploadingKey)} onChange={e=>{const files=Array.from(e.target.files||[]);if(files.length && !pendingImage && !pendingAudio && !saving && !readOnly){setPendingImage({itemIndex:index,files,source:n===0?"camera":"gallery"});setPhotoMenu(null);setProjectPicker(null);}e.target.value="";}}/>
                                   </label>)}
-                                  <button type="button" onClick={()=>setProjectPicker(index)} className="rounded-lg border border-slate-600 p-3 text-xs font-bold">Velg fra prosjektbilder</button>
+                                  <button type="button" onClick={()=>setProjectPicker(projectPicker===index?null:index)} className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 p-3 text-xs font-bold text-cyan-200">Prosjektbilder ({documentation.filter(doc=>doc.photo_url && Number(doc.inquiry_id)===Number(inquiryId)).length})</button>
                                 </div>
                                 {projectPicker===index && <div className="space-y-2">
-                                  <p className="text-xs text-slate-300">Velg et bilde fra denne saken. Originalen beholdes.</p>
-                                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                  <p className="text-xs text-slate-300">Velg et eksisterende bilde. Originalbildet beholdes.</p>
+                                  <div className="grid max-h-[440px] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-4">
                                     {documentation.filter(doc=>doc.photo_url && Number(doc.inquiry_id)===Number(inquiryId)).map(doc=><button type="button" key={doc.id} disabled={Boolean(uploadingKey)} onClick={()=>void chooseProjectPhoto(doc,index)} className="overflow-hidden rounded-lg border border-slate-700 text-left"><img src={apiAssetUrl(doc.photo_url)} alt={doc.caption_text||"Prosjektbilde "+doc.id} loading="lazy" className="aspect-square w-full object-cover"/><p className="truncate p-2 text-[10px]">{doc.caption_text||"Bilde #"+doc.id}</p></button>)}
                                   </div>
                                   {!documentation.some(doc=>doc.photo_url && Number(doc.inquiry_id)===Number(inquiryId)) && <p className="text-xs text-slate-400">Ingen prosjektbilder tilgjengelig.</p>}
