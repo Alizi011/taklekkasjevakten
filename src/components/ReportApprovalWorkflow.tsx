@@ -48,7 +48,7 @@ export default function ReportApprovalWorkflow({ inquiryId, reportId, dirty, pdf
       const res = await fetch(apiUrl(reportType === "rapport2" ? "/tlv_report2_approval_workflow.php" : "/tlv_report_approval_workflow.php"), {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, inquiry_id: inquiryId, report_id: reportId, reason }),
+        body: JSON.stringify({ action, inquiry_id: inquiryId, report_id: reportId, reason, pdf_url: pdfUrl }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.message || "Handlingen ble avvist.");
@@ -61,7 +61,7 @@ export default function ReportApprovalWorkflow({ inquiryId, reportId, dirty, pdf
   return <section className="rounded-2xl border border-amber-500/25 bg-[#0b0f17] p-5 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="text-[10px] font-black uppercase tracking-wide text-amber-300">{reportType === "rapport2" ? "Rapport 2" : "Rapport 1"} · Godkjenningsflyt</p>
-        <h3 className="mt-1 text-sm font-extrabold text-white">{state ? labels[state] : "Henter godkjenningsstatus"}</h3></div>
+        <h3 className="mt-1 text-sm font-extrabold text-white">{state === "returned" && data?.layout_approval_available ? "Administrativ PDF-korrigering" : state ? labels[state] : "Henter godkjenningsstatus"}</h3></div>
       <button type="button" onClick={() => void load()} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Oppdater status</button>
     </div>
     {data?.workflow?.admin_layout_approved_at && <p className="text-xs text-emerald-300">Administrativ layoutkorrigering godkjent: {data.workflow.admin_layout_reason}</p>}
