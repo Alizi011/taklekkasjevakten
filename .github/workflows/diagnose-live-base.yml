@@ -1,0 +1,41 @@
+name: Verify TLV production source candidates (no deployment)
+on:
+  push:
+    branches:
+      - diagnostic/live-base-20261209
+permissions:
+  contents: read
+jobs:
+  identify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate:
+          - 7561102d2a1fc39751c30609333b3773f8548ada
+          - b35231734ad3f74d7ce17e913d3bcf3342015982
+          - 74bf186074d21fa3e9a6af7ecc31d9d07f86c28a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.candidate }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Compare built assets with captured production asset names
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          grep -oE 'assets/index-[A-Za-z0-9_-]+\.(js|css)' dist/index.html | sort -u
+          if grep -Fq 'assets/index-Cwx_4vD8.js' dist/index.html && grep -Fq 'assets/index-DCo5Ip4d.css' dist/index.html; then
+            echo "EXACT_ASSET_NAMES_MATCH"
+            sha256sum dist/assets/index-Cwx_4vD8.js dist/assets/index-DCo5Ip4d.css
+          else
+            echo "NO_MATCH_ON_LINUX_BUILD"
+          fi
+          echo "No deployment performed"
