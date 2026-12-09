@@ -1,3 +1,4 @@
+import SharedProjectStatus from "../components/SharedProjectStatus";
 import AgreementPreviewButton from "@/components/AgreementPreviewButton";
 import AdminAgreementProgress from "../components/AdminAgreementProgress";
 import { useEffect, useMemo, useState } from "react";
@@ -3131,6 +3132,7 @@ export default function InquiryDetail({
                   <div className="min-w-0 pr-9">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400"><span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 font-bold text-cyan-200">SAK #{inquiry.id}</span><span>{orderedService}</span></div>
                     <h1 className="mt-4 break-words text-2xl font-black tracking-tight text-white lg:text-3xl">{addressLabel || `Oppdrag #${inquiry.id}`}</h1>
+                    <div className="mt-4"><SharedProjectStatus key={String(inquiry.id)} inquiryId={Number(inquiry.id)} admin /></div>
                     <p className="mt-2 text-sm text-slate-300">{inquiry.customer_name || inquiry.customerName || "Ukjent kunde"}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {inquiry.building_type && <span className="rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-1.5 text-xs font-semibold text-slate-200">{inquiry.building_type}</span>}
