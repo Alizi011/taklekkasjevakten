@@ -7,14 +7,14 @@ permissions:
   contents: read
 jobs:
   identify:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
         candidate:
           - 7561102d2a1fc39751c30609333b3773f8548ada
           - b35231734ad3f74d7ce17e913d3bcf3342015982
-          - 74bf186074d21fa3e9a6af7ecc31d9d07f86c28a
+          - e2add11ab574abb1eba5b5a1a3b80a68d4b6597e
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +36,6 @@ jobs:
             echo "EXACT_ASSET_NAMES_MATCH"
             sha256sum dist/assets/index-Cwx_4vD8.js dist/assets/index-DCo5Ip4d.css
           else
-            echo "NO_MATCH_ON_LINUX_BUILD"
+            echo "NO_MATCH_ON_WINDOWS_BUILD"
           fi
           echo "No deployment performed"
