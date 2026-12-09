@@ -53,6 +53,22 @@ jobs:
           set -euo pipefail
           cd release
           test -s dist/index.html && test -s release-checksums.txt
+          # upload-artifact excludes hidden files by default. The verified source
+          # contains public/uploads/.htaccess; it is deliberately not a frontend
+          # release asset. Never transfer or alter server-side access rules.
+          test ! -e dist/uploads/.htaccess && test ! -L dist/uploads/.htaccess
+          sed -i 's/\r$//' release-checksums.txt
+          excluded="$(awk '$2=="*dist/uploads/.htaccess" || $2=="dist/uploads/.htaccess" {n++} END {print n+0}' release-checksums.txt)"
+          case "$excluded" in
+            0) ;;
+            1)
+              awk '$2!="*dist/uploads/.htaccess" && $2!="dist/uploads/.htaccess"' release-checksums.txt > release-checksums.tmp
+              mv release-checksums.tmp release-checksums.txt
+              echo "Excluded manifest-only uploads/.htaccess; server configuration untouched"
+              ;;
+            *) echo "::error::Unexpected duplicate excluded manifest entries"; exit 1 ;;
+          esac
+          echo "Frontend files: $(find dist -type f | wc -l); manifest entries: $(wc -l < release-checksums.txt)"
           test -z "$(find dist -type l -print -quit)"
           test -z "$(find dist -type f -name '*.php' -print -quit)"
           while IFS= read -r -d '' file; do
@@ -66,7 +82,7 @@ jobs:
               *) echo "::error::Unexpected release asset: $rel"; exit 1 ;;
             esac
           done < <(find dist -type f -print0)
-          test "$(find dist -type f | wc -l)" -eq "$(wc -l < release-checksums.txt)"
+          test "$(find dist -type f | wc -l)" -eq "$(wc -l < release-checksums.txt)" || { echo "::error::Artifact/manifest file count mismatch"; exit 1; }
           sha256sum --check release-checksums.txt >/dev/null
           js="$(grep -oE 'assets/index-[A-Za-z0-9_-]+\.js' dist/index.html | head -1)"
           css="$(grep -oE 'assets/index-[A-Za-z0-9_-]+\.css' dist/index.html | head -1)"
