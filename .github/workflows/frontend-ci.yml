@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - utvikling-avtale-sakskort
+      - feature/shared-project-status-20261209
   pull_request:
     branches:
       - main
