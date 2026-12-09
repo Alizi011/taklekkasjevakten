@@ -1,3 +1,4 @@
+import SharedProjectStatus from "../components/SharedProjectStatus";
 import { messageFetch } from "../lib/messageApi";
 import AgreementPlanning from "@/components/project-manager/AgreementPlanning";
 import CustomerCancellation from "@/components/project-manager/CustomerCancellation";
@@ -7246,6 +7247,7 @@ if (from < earliestDate) {
             {overviewInquiry &&
               (isDigitalInspection || fieldWorkspaceTab === "oversikt") && (
               <div className="space-y-5">
+                <SharedProjectStatus key={String(overviewInquiry.id)+":"+Boolean(onBackToAdmin)} inquiryId={normalizeInquiryId(overviewInquiry.id)} admin={Boolean(onBackToAdmin)} />
                 {/* PM_DASHBOARD_V3: purely visual arrangement around existing workflows */}
                 <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
                   <div className="min-w-0 space-y-4">
