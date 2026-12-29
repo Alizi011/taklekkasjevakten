@@ -65,12 +65,13 @@ export default function ReportPdfImport({inquiry,report,disabled,completion,appl
      }
      if(controller.signal.aborted||current.current.disabled)throw Error();
      if(selected.length)current.current.apply(selected);
-     notify([selected.length?'Teksten er lagt til i utkastet. Kontroller feltene og trykk Lagre.':'',count?count+' bilder lagt til i sakens dokumentasjon. Kontroller bildevalgene i rapporten.':''].filter(Boolean).join(' '));
+     notify([selected.length?'Teksten er lagt til i utkastet. Kontroller feltene og trykk Lagre.':'',count?(count===1?'Ett bilde':count+' bilder')+' lagret. Kontroller «Øvrig dokumentasjon» og oppdater PDF.':''].filter(Boolean).join(' '));
+     if(count>sent.length&&!controller.signal.aborted)await refresh?.();
      clear();dialog.current?.close();
    }catch{
      flag(true);fail('Stopper for å unngå dobbeltopplasting. '+count+' bilder bekreftet. Sjekk sakens bilder før nytt forsøk. Teksten kan fortsatt legges til separat.');
+     if(pictures.length&&!controller.signal.aborted)await refresh?.();
    }finally{
-     if(count>sent.length&&!controller.signal.aborted)await refresh?.();
      send(false);setProgress('')}
  }
  return <>
@@ -115,7 +116,7 @@ export default function ReportPdfImport({inquiry,report,disabled,completion,appl
             <textarea className={input} aria-label={'Avsnitt '+(i+1)} value={part.text} rows={Math.min(8,Math.ceil(part.text.length/80)+1)} onChange={e=>change(i,{text:e.target.value})}/>
           </fieldset>)}
         </>:<>
-          <p className="text-sm text-slate-300">{upload?'Velg bildene som skal lagres på saken. Kontroller utsnitt og bildetekster.':'Se bildene fra PDF-en. Bilder til sluttrapporten velges fra godkjent feltdokumentasjon.'}</p>
+          <p className="text-sm text-slate-300">{upload?'Valgte bilder lagres på saken og tas med i neste PDF. Du kan ta dem ut under «Øvrig dokumentasjon». Kontroller utsnitt og bildetekster.':'Se bildene fra PDF-en. Bilder til sluttrapporten velges fra godkjent feltdokumentasjon.'}</p>
           {upload&&photos.length>0&&<button type="button" className={normal} disabled={sending||uncertain} onClick={()=>setPhotos(photos.map(p=>({...p,selected:!photos.every(x=>x.selected)})))}>{photos.every(p=>p.selected)?'Fjern alle valg':'Velg alle bilder'}</button>}
           <div className="grid gap-4 sm:grid-cols-2">{photos.map((photo,i)=><fieldset key={i} disabled={sending||uncertain} className="space-y-2 rounded-xl border border-slate-700 p-3">
             <label className="block text-sm">{upload&&<input type="checkbox" className="mr-2" checked={photo.selected} onChange={()=>setPhotos(photos.map((p,j)=>j===i?{...p,selected:!p.selected}:p))}/>}

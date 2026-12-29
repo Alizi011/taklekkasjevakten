@@ -553,9 +553,10 @@ export default function AdminReportReview({
   const hasUnsavedChanges =
     Boolean(adminSections) && serializedSections !== lastSavedSections;
 
+  const photoEntries = useMemo(() => new Map(documentation.filter(d => d.source_type === "photo").map(d => [d.key,d])), [documentation]);
   const selectedPhotoCount = useMemo(
-    () => photos.filter((photo) => Boolean(photo.photo_url) && boolValue(photo.include_in_report)).length,
-    [photos]
+    () => photos.filter((photo) => Boolean(photo.photo_url) && (photo.checklist_item_id ? boolValue(photo.include_in_report) : photoEntries.get("photo:"+photo.id)?.included)).length,
+    [photos,photoEntries]
   );
 
   const visibleChecklistRows = useMemo(() => {
@@ -678,8 +679,9 @@ export default function AdminReportReview({
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || "Kunne ikke lagre valget.");
-      await loadDocumentation(report.id);
-      setDocumentationPdfVersion((n) => n + 1);
+      await loadDocumentation(report.id,item.source_type==="photo");
+      if(item.source_type==="photo")setMessage("Bildevalget er lagret. Oppdater PDF når du er klar.");
+      else setDocumentationPdfVersion((n) => n + 1);
     } catch (err) {
       setDocumentationError(err instanceof Error ? err.message : "Kunne ikke lagre dokumentasjonen.");
     } finally {
@@ -3043,9 +3045,8 @@ export default function AdminReportReview({
 
                         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 mt-4">
                           {photosByItem.__other__.filter((photo) => Boolean(photo.photo_url)).map((photo) => {
-                            const selected = boolValue(
-                              photo.include_in_report
-                            );
+                            const entry=photoEntries.get("photo:"+photo.id);
+                            const selected=entry?.included;
                             const imageUrl = photo.photo_url
                               ? apiAssetUrl(photo.photo_url)
                               : "";
@@ -3082,24 +3083,17 @@ export default function AdminReportReview({
                                   )}
                                   <button
                                     type="button"
-                                    disabled={
-                                      savingPhotoId === photo.id ||
-                                      !editable ||
-                                      report.status === "publisert"
-                                    }
-                                    onClick={() =>
-                                      void togglePhotoForReport(
-                                        photo,
-                                        !selected
-                                      )
-                                    }
+                                    disabled={!entry || !!documentationSaving || documentationLoading || !editable || report.status==="publisert" || report.status==="godkjent"}
+                                    onClick={() => entry && void saveDocumentationEntry(entry,{
+                                      included: !entry.included, review_status:"unreviewed",suggested_text:"",approved_text:""
+                                    })}
                                     className={`w-full px-2 py-2 rounded-xl border text-[10px] font-black disabled:opacity-50 ${
                                       selected
                                         ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                                         : "bg-slate-900 border-slate-700 text-slate-400"
                                     }`}
                                   >
-                                    {selected ? "Med i PDF" : "Velg inn"}
+                                    {!entry ? "Mangler bildevalg" : selected ? "Valgt i PDF · Ta ut" : "Velg inn"}
                                   </button>
                                 </div>
                               </div>
