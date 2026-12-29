@@ -1,3 +1,4 @@
+import EmployeeFieldNotes from './EmployeeFieldNotes';
 import SharedProjectStatus from "../components/SharedProjectStatus";
 import AdminCaseFinance from "../components/AdminCaseFinance";
 import AdminCaseOrganizations from "../components/AdminCaseOrganizations";
@@ -3493,6 +3494,7 @@ export default function InquiryDetail({
 
         {/* Kompakt saksoversikt – all forretningslogikk og alle eksisterende faner beholdes. */}
         <section id="overview" className={`${adminCaseTab === "overview" ? "" : "hidden"} scroll-mt-6 space-y-4`}>
+          {adminCaseTab === "overview" && <EmployeeFieldNotes key={inquiry.id} id={Number(inquiry.id)}/>}
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(420px,0.9fr)]">
             <div className="min-w-0 space-y-4">
               <div className="overflow-hidden rounded-[24px] border border-cyan-500/20 bg-gradient-to-br from-[#142439] via-[#1b1525] to-[#190d18] shadow-xl">
@@ -5773,6 +5775,7 @@ export default function InquiryDetail({
           </p>
         </section>
         <section id="field-status" className={`${adminCaseTab === "field" ? "" : "hidden"} scroll-mt-6 bg-[#1b0b12] border border-slate-800 rounded-2xl p-6 space-y-5`}>
+          {adminCaseTab === "field" && <EmployeeFieldNotes key={inquiry.id} id={Number(inquiry.id)}/>}
 
           <div className="border-b border-slate-800/80 pb-4">
             <h3 className="font-extrabold text-sm text-white flex items-center gap-2">

@@ -12,12 +12,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: '8e4d555841cb5b4769a44dc3c0439410cfb2732d'
+          path: previous-live
+      - name: Rebuild pinned live version
+        working-directory: previous-live
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          npm run build
       - name: Verify production bundle against reconstructed baseline
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $expected = @{
-            'index-Cwx_4vD8.js' = 'adfaa460e5793757a9822c1f014a0fce9c2162e5db2bc0b9e1671d186b5c7d70'
+            'index-DZgWMHG6.js' = (Get-FileHash -LiteralPath previous-live/dist/assets/index-DZgWMHG6.js -Algorithm SHA256).Hash.ToLowerInvariant()
             'index-DCo5Ip4d.css' = '3daa96b78645e4ce118f01c5ff55530e2b10ead4202b0c2c07b2abc26a193a55'
           }
           $html = (Invoke-WebRequest -Uri 'https://taklekkasjevakten.no/' -Headers @{'Cache-Control'='no-cache'}).Content
@@ -29,10 +44,7 @@ jobs:
             if ($hash -ne $expected[$name]) { throw "Production checksum mismatch: $name $hash" }
             Write-Host "LIVE_SHA256_OK $name $hash"
           }
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
+          Remove-Item -LiteralPath previous-live -Recurse -Force
       - run: npm ci
       - run: npm run build
       - name: Verify isolated release package
@@ -43,6 +55,8 @@ jobs:
           test -z "$(find dist -type f -name '*.php' -print -quit)"
           test "$(grep -c '<SharedProjectStatus ' src/pages/InquiryDetail.tsx)" = 1
           test "$(grep -c '<SharedProjectStatus ' src/pages/ProjectManagerDashboard.tsx)" = 1
+          test "$(grep -c '<EmployeeFieldNotes ' src/pages/InquiryDetail.tsx)" = 2
+          grep -Fq 'admin_employee_notes.php' dist/assets/index-*.js
           grep -oE 'assets/index-[A-Za-z0-9_-]+\.(js|css)' dist/index.html
           find dist -type f -print0 | sort -z | xargs -0 sha256sum > release-checksums.txt
           sha256sum -c release-checksums.txt >/dev/null
