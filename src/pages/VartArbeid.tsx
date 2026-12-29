@@ -3,7 +3,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ChevronLeft, ChevronRight, BookOpen, Sparkles, Layers, ArrowDown, Loader2, MapPin, FileText } from "lucide-react";
 import FadeIn from "../components/FadeIn";
 import BeforeAfterSlider from "../components/BeforeAfterSlider";
-import { apiUrl } from "../lib/api";
+import { apiAssetUrl, apiUrl } from "../lib/api";
+function projectImageUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const path = value.trim();
+  return /^\/?uploads\/projects\//.test(path) ? apiAssetUrl(path) : path;
+}
+
 interface ProjectImage {
   src: string;
   caption: string;
@@ -60,7 +66,7 @@ export default function VartArbeid() {
                     }
 
                     return {
-                      src: typeof img === "string" ? img : img.url || img.src || "",
+                      src: projectImageUrl(typeof img === "string" ? img : img.url || img.src),
                       caption: captionText.toLowerCase().startsWith("bilde ") ? "" : captionText,
                       stage: imgStage,
                       isCoverBefore: typeof img === "object" ? Boolean(img.isCoverBefore) : false,
@@ -73,10 +79,11 @@ export default function VartArbeid() {
               }
             }
 
-            if (parsedImages.length === 0 && p.image_url) {
+            const cover = projectImageUrl(p.image_url);
+            if (parsedImages.length === 0 && cover) {
               parsedImages = [
                 {
-                  src: p.image_url,
+                  src: cover,
                   caption: "",
                   stage: "after",
                 },
@@ -91,7 +98,7 @@ export default function VartArbeid() {
               location: p.location,
               description: p.description,
               caseText: p.case_text,
-              coverImage: p.image_url || (parsedImages[0] ? parsedImages[0].src : "/hero-1.jpg"),
+              coverImage: cover || (parsedImages[0] ? parsedImages[0].src : "/hero-1.jpg"),
               images: parsedImages,
             };
           });
