@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tlv-production-operations
+  group: tlv-html-policy
   cancel-in-progress: false
 jobs:
   check:
@@ -30,3 +30,74 @@ jobs:
           grep -Fq 'admin_pdf_checklist.php' /tmp/app
           grep -Fq 'Importer PDF til sjekkliste' /tmp/app
           echo IMPORT_BUTTON_CONFIRMED
+          bash -n .github/scripts/tlv-html-cache.sh
+  publish:
+    needs: check
+    if: ${{ contains(github.event.head_commit.message, '[tlv-html-cache]') }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      LIVE_APPROVED: ${{ vars.TLV_ENABLE_LIVE }}
+      FUNCTIONAL_APPROVED: ${{ vars.TLV_FUNCTIONAL_TEST_OK }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require both established production release approvals
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$LIVE_APPROVED" != yes || "$FUNCTIONAL_APPROVED" != yes ]]; then
+            echo "::error::Release blocked: production vars TLV_ENABLE_LIVE and TLV_FUNCTIONAL_TEST_OK must both be yes."
+            exit 1
+          fi
+          echo "Existing production release approval gates verified"
+      - name: Configure pinned production SSH identity
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.TLV_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.TLV_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOSTS"
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/id_ed25519" "$HOME/.ssh/known_hosts"
+      - name: Install HTML policy with backup and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="c2d9sf1au_ssh@ssh.c2d9sf1au.service.one"
+          SSH=(ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
+          id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          policy(){
+            "${SSH[@]}" "$REMOTE" "TLV_ENABLE_LIVE=yes TLV_FUNCTIONAL_TEST_OK=yes bash -s -- '$1' '$id'" < .github/scripts/tlv-html-cache.sh
+          }
+          verify(){
+            curl -4fsSL --max-time 20 --retry 1 -D /tmp/cacheheaders "https://taklekkasjevakten.no$1" -o /tmp/cachepage || return 1
+            grep -Fq 'assets/index-B9yXYYm7.js' /tmp/cachepage || return 1
+            grep -Ei '^cache-control:.*no-cache.*no-store' /tmp/cacheheaders || return 1
+          }
+          policy apply
+          for route in /admin / /min-side /prosjekt /bedriftsportal; do
+            if ! verify "$route?tlv_policy=$id"; then
+              echo "ORIGIN_CHECK_FAILED $route"
+              policy restore
+              exit 1
+            fi
+            echo "ORIGIN_OK $route"
+          done
+          for attempt in {1..20}; do
+            ok=yes
+            for route in /admin / /min-side /prosjekt /bedriftsportal; do
+              if verify "$route"; then echo "NORMAL_OK $route"; else ok=no; echo "NORMAL_WAIT $route"; fi
+            done
+            if [[ "$ok" == yes ]]; then exit 0; fi
+            sleep 15
+          done
+          echo "::error::Fresh HTML verified, ordinary routes still cached"
+          exit 1

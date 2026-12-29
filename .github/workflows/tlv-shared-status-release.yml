@@ -246,7 +246,8 @@ jobs:
             [[ -n "$expected_js" && -n "$expected_css" ]] || return 1
             "${SSH[@]}" "$REMOTE" "cmp -s /webroots/www/index.html tlv-github-staging/$RELEASE_SHA/dist/index.html && cmp -s /webroots/www/$expected_js tlv-github-staging/$RELEASE_SHA/dist/$expected_js && cmp -s /webroots/www/$expected_css tlv-github-staging/$RELEASE_SHA/dist/$expected_css" || return 1
             for path in / /admin /min-side /prosjekt /bedriftsportal; do
-              live_html="$(curl --fail --silent --show-error --location --retry 2 --max-time 25 -H 'Cache-Control: no-cache' "https://taklekkasjevakten.no$path?tlv_release_check=$RELEASE_SHA")" || return 1
+              live_html="$(curl --fail --silent --show-error --location --retry 2 --max-time 25 -D /tmp/tlv-route-headers "https://taklekkasjevakten.no$path")" || return 1
+              grep -Eiq '^cache-control:.*no-cache.*no-store' /tmp/tlv-route-headers || return 1
               grep -Fq "$expected_js" <<<"$live_html" || return 1
               grep -Fq "$expected_css" <<<"$live_html" || return 1
               echo "PUBLIC_ROUTE_OK: $path"
