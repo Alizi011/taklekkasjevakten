@@ -1,128 +1,60 @@
-import { useCallback, useEffect, useState } from "react";
-import { apiUrl } from "../lib/api";
+import {useEffect,useState} from 'react';
+import {apiUrl} from '../lib/api';
 
-type Task = {
-  id: number;
-  title: string;
-  status: string;
-  description?: string | null;
-  created_at?: string | null;
-  assigned_employee_id?: number | null;
-};
-type TaskResponse = {
-  success: boolean;
-  message?: string;
-  created?: boolean;
-  task?: Task | null;
-  project_id?: number;
-  project_manager_id?: number;
-};
-
-// Admin-only: actual manager is resolved and validated by the server.
-// No direct project ID or employee assignment is accepted from the browser.
-export default function AdminRetrospectiveChecklistTask({ inquiryId }: { inquiryId: number }) {
-  const [task, setTask] = useState<Task | null>(null);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [managerId, setManagerId] = useState<number | null>(null);
-
-  const refresh = useCallback(async () => {
-    if (!Number.isInteger(inquiryId) || inquiryId <= 0) return;
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch(
-        apiUrl(`/admin_retrospective_checklist_task.php?inquiry_id=${encodeURIComponent(String(inquiryId))}`),
-        { credentials: "include", cache: "no-store" }
-      );
-      const data = await response.json() as TaskResponse;
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Kunne ikke hente etterregistreringsoppgave.");
-      }
-      setTask(data.task || null);
-      setManagerId(Number(data.project_manager_id || 0) || null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Kunne ikke hente oppgave.");
-    } finally {
-      setLoading(false);
-    }
-  }, [inquiryId]);
-
-  useEffect(() => {
-    setTask(null);
-    setMessage("");
-    setError("");
-    void refresh();
-  }, [refresh]);
-
-  const createTask = async () => {
-    if (saving || task) return;
-    setSaving(true);
-    setError("");
-    setMessage("");
-    try {
-      const response = await fetch(apiUrl("/admin_retrospective_checklist_task.php"), {
-        method: "POST",
-        credentials: "include",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inquiry_id: inquiryId })
-      });
-      const data = await response.json() as TaskResponse;
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Kunne ikke opprette etterregistreringsoppgave.");
-      }
-      setTask(data.task || null);
-      setMessage(data.created
-        ? "Etterregistreringsoppgaven er tildelt prosjektansvarlig."
-        : "Etterregistreringsoppgaven finnes allerede.");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Kunne ikke opprette oppgaven.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <section className="space-y-4 rounded-xl border border-amber-500/35 bg-amber-500/[0.04] p-4"
-      aria-label="Etterregistrering av sjekkliste">
-      <div>
-        <h4 className="text-sm font-black text-white">Fullfør manglende sjekkliste</h4>
-        <p className="mt-1 text-xs leading-5 text-slate-300">
-          Tildel prosjektansvarlig oppgaven med å fylle ut den eksisterende sjekklisten. Allerede lagrede punkter og vedlegg beholdes.
-        </p>
-      </div>
-      {loading ? <p className="text-xs text-slate-300">Kontrollerer eksisterende oppgaver …</p> :
-        task ? (
-          <div className="space-y-2 rounded-lg border border-emerald-500/30 bg-slate-950/50 p-3">
-            <p className="text-xs font-black text-emerald-300">Oppgave #{task.id} · {task.status}</p>
-            <p className="text-xs font-semibold text-white">{task.title}</p>
-            <p className="whitespace-pre-wrap text-xs leading-5 text-slate-300">{task.description}</p>
-            <p className="text-[11px] text-slate-400">
-              Prosjektansvarlig (Core-ID): {task.assigned_employee_id ?? managerId ?? "ikke registrert"}
-              {task.created_at ? ` · Opprettet ${task.created_at}` : ""}
-            </p>
-            <p className="text-[11px] text-slate-400">Oppgaven ligger i prosjektlederportalen. Opprettelse her endrer ikke rapportstatus eller tidligere sjekkliste.</p>
-          </div>
-        ) : !error ? (
-          <div className="grid gap-3">
-            <p className="text-xs text-amber-200">
-              Prosjektansvarlig får i oppgave å fullføre den eksisterende sjekklisten.
-              Tidligere registrerte kontrollpunkter og vedlegg beholdes.
-            </p>
-            <button type="button" onClick={() => void createTask()}
-              disabled={saving}
-              className="w-fit rounded-lg bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-40">
-              {saving ? "Sender …" : "Etterspør sjekkliste"}
-            </button>
-          </div>
-        ) : null}
-      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
-      {message && <p role="status" className="text-xs text-emerald-300">{message}</p>}
-      {error && <button type="button" onClick={() => void refresh()}
-        className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold text-white">Prøv igjen</button>}
-    </section>
-  );
+type State={manager:string;manager_id:number;template_key:string;performed_on:string;delivered:boolean;requested:boolean;done:number;total:number;label:string};
+export default function AdminRetrospectiveChecklistTask({inquiryId}:{inquiryId:number}){
+ const [state,set]=useState<State|null>(null);
+ const [choice,choose]=useState('');
+ const [error,fail]=useState('');
+ const [busy,wait]=useState(true);
+ const [previous,show]=useState('');
+ const [refresh,reload]=useState(0);
+ async function call(data:Record<string,unknown>){
+   const r=await fetch(apiUrl('/admin_tlv_lists.php'),{method:'POST',credentials:'include',cache:'no-store',
+     headers:{'Content-Type':'application/json'},body:JSON.stringify({inquiry_id:inquiryId,...data})});
+   const body=await r.json();
+   if(!r.ok||!body.success||!body.state||body.inquiry_id!==inquiryId)throw Error(body.message||'Sjekklisten kunne ikke bekreftes.');
+   return body.state as State;
+ }
+ useEffect(()=>{
+   let live=true;
+   wait(true);fail('');set(null);
+   call({action:'read'}).then(s=>{if(live){set(s);choose(s.template_key||'')}})
+     .catch(e=>{if(live)fail(e.message)}).finally(()=>{if(live)wait(false)});
+   fetch(apiUrl('/admin_retrospective_checklist_task.php?inquiry_id='+inquiryId),{credentials:'include',cache:'no-store'})
+    .then(r=>r.ok?r.json():null).then(b=>{if(live&&b?.success&&b.task)show(b.task.title+' · '+b.task.status)}).catch(()=>{});
+   return ()=>{live=false};
+ },[inquiryId,refresh]);
+ async function request(){
+   if(!state||busy||!choice||state.requested)return;
+   wait(true);fail('');
+   try{set(await call({action:'request',manager_id:state.manager_id,performed_on:state.performed_on,template_key:choice}))}
+   catch(e){set(null);fail(e instanceof Error?e.message:'Oppdater for å kontrollere status.')}
+   finally{wait(false)}
+ }
+ return <section className="space-y-3 rounded-xl border border-slate-700 bg-slate-950/50 p-4" aria-label="Sjekkliste i Employee">
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <h4 className="text-sm font-black text-white">Sjekkliste i Employee</h4>
+    <button type="button" className="text-xs font-bold text-cyan-300" disabled={busy} onClick={()=>reload(n=>n+1)}>Oppdater</button>
+   </div>
+   {previous&&<p className="text-xs text-slate-400">Tidligere portaloppgave · {previous}</p>}
+   {busy&&<p role="status">Kontrollerer tildeling …</p>}
+   {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
+   {state&&<>
+     <p className="text-sm text-slate-300">Prosjektansvarlig · {state.manager}</p>
+     {state.requested?<div role="status">
+       <p className="font-bold text-emerald-300">{state.delivered?'Levert til admin':'Etterspurt'} · {state.label}</p>
+       <p className="text-sm text-slate-300">{state.done} av {state.total} punkter vurdert</p>
+     </div>:<>
+       <label className="block text-xs text-slate-300">Velg sjekkliste
+        <select className="mt-2 block w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-white" value={choice} disabled={busy} onChange={e=>choose(e.target.value)}>
+         <option value="">Velg mal …</option>
+         <option value="tlv_flatt">Flatt tak</option><option value="tlv_skratak">Skråtak</option><option value="tlv_balkong">Balkong / terrasse</option>
+        </select>
+       </label>
+       <p className="text-xs leading-5 text-slate-300">Prosjektansvarlig varsles i Employee. Lagrede svar og bilder beholdes. Kunden får ingen melding.</p>
+       <button type="button" className="rounded-lg bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-40" disabled={busy||!choice} onClick={()=>void request()}>Etterspør sjekkliste</button>
+     </>}
+   </>}
+ </section>
 }

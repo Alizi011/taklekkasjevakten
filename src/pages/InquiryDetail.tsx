@@ -5512,7 +5512,7 @@ export default function InquiryDetail({
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white">Sjekkliste for oppdraget</h3>
-              <p className="mt-1 text-xs text-slate-400">Forhåndsvis malene. Endelig tildeling krever lagring via Perun Core.</p>
+              <p className="mt-1 text-xs text-slate-400">Velg en mal nedenfor for å filtrere registrerte punkter.</p>
             </div>
             <div className="text-xs text-slate-400">Registrert taktype: <strong className="text-white">{inquiry.roof_type || inquiry.roofType || "Ukjent"}</strong></div>
           </div>
@@ -5536,8 +5536,8 @@ export default function InquiryDetail({
           </div>
           {selectedChecklistTemplate && (
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4">
-              <p className="text-xs font-bold text-white">Valgt for forhåndsvisning: {checklistTemplateOptions.find(x => x.key === selectedChecklistTemplate)?.label}</p>
-              <p className="mt-2 text-xs text-slate-400">Valget er foreløpig ikke lagret. Tildeling må gå gjennom et autentisert Perun Core-endepunkt som kontrollerer eksisterende resultater og vedlegg før lagring.</p>
+              <p className="text-xs font-bold text-white">Viser registreringer for: {checklistTemplateOptions.find(x => x.key === selectedChecklistTemplate)?.label}</p>
+              <p className="mt-2 text-xs text-slate-400">Filteret påvirker bare visningen her.</p>
             </div>
           )}
           <div className="space-y-4 border-t border-slate-800 pt-5">

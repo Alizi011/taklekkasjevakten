@@ -80,7 +80,7 @@ export default function AdminLeakSearchCompletion({ inquiryId, onCompletion }: {
               Lekkasjesøk utført {format(completion.performed_on)}
             </p>
             <p className="text-xs text-slate-400">Registrert {completion.recorded_at} · administrator</p>
-            <AdminRetrospectiveChecklistTask inquiryId={inquiryId}/>
+            <AdminRetrospectiveChecklistTask key={inquiryId} inquiryId={inquiryId}/>
           </div>
         ) : !error ? (
           <div className="space-y-3">

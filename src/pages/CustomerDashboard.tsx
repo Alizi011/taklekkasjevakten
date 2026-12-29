@@ -2883,6 +2883,7 @@ export default function CustomerDashboard({
   // en oppdiktet/selvstendig verifisert ferdigstillelsesdato.
   const originalWorkFinished = reportPublished || completionReportPublished;
   const actualProgress = inquiryData?.actual_progress;
+  const checklistProgress = actualProgress?.documentation_status === 'delivered' ? 'Sjekklisten er levert til kvalitetssikring.' : actualProgress?.documentation_status === 'started' ? 'Dokumentasjon er under arbeid.' : '';
   const actualLeakDate = actualProgress?.leak_performed_on || null;
   const isLeakSearchReport = initialFieldService === "lekkasjesok" || Boolean(actualLeakDate);
   const customerReportLabel = isLeakSearchReport ? "Lekkasjesøkrapport" : "Tilstandsrapport";
@@ -2895,7 +2896,7 @@ export default function CustomerDashboard({
   const actualProgressHeadline = actualWorkLabel || (oralFollowup ? "Videre arbeid avtalt muntlig" : actualLeakLabel || (oralInitial ? "Lekkasjesøk avtalt muntlig" : ""));
   const actualProgressDescription = actualWorkLabel
     ? "Arbeidet er registrert som utført. " + (completionReportPublished ? "Utførelsesrapporten er publisert." : "Utførelsesdokumentasjon følges opp.")
-    : actualLeakDate ? (reportPublished ? "Rapporten er tilgjengelig." : actualProgress?.report_approved ? "Rapporten er godkjent og avventer publisering." : "Rapporten er under behandling.") + (oralFollowup ? " Videre arbeid er registrert som muntlig avtalt." : "")
+    : actualLeakDate ? (reportPublished ? "Rapporten er tilgjengelig." : actualProgress?.report_approved ? "Rapporten er godkjent og avventer publisering." : checklistProgress || "Rapporten er under behandling.") + (oralFollowup ? " Videre arbeid er registrert som muntlig avtalt." : "")
     : oralInitial || oralFollowup ? "Kundeaksept er registrert muntlig. Ingen digital signatur er registrert på grunnlag av denne aksepten." : "";
 
   const originalWorkLabel = initialServiceLabel === "Taklekkasjesøk" ? "Lekkasjesøk" : initialServiceLabel;
@@ -2935,7 +2936,7 @@ export default function CustomerDashboard({
   const factualNextText = completionReportPublished ? "Arbeidet er gjennomført. Utførelsesrapporten er tilgjengelig under Dokumenter."
     : actualWorkLabel ? "Arbeidet er gjennomført. " + (completionReportPublished ? "Rapport 2 er tilgjengelig." : "Prosjektansvarlig følger opp utførelsesrapporten.") + (!reportPublished && actualLeakDate ? " Rapport 1 avventer også publisering." : "")
     : oralFollowup ? "Prosjektansvarlig følger opp videre arbeid og dokumentasjon."
-    : actualLeakDate && !reportPublished ? (actualProgress?.report_approved ? "Rapporten er godkjent og avventer publisering." : "Rapporten kvalitetssikres før publisering.")
+    : actualLeakDate && !reportPublished ? (actualProgress?.report_approved ? "Rapporten er godkjent og avventer publisering." : checklistProgress || "Rapporten kvalitetssikres før publisering.")
     : oralInitial ? "Oppdraget er avtalt muntlig. Prosjektansvarlig følger opp gjennomføringen." : "";
   const showFactualNext = Boolean(factualNextTitle) && (skipAgreementForWork || (factualTimeline && !followupOfferReady && !(followupOfferAccepted || acceptedDirectFixedOffer)));
   const documentedHistoricalWork = showFactualNext && completionReportPublished;
