@@ -1,3 +1,4 @@
+import PdfChecklistImport from "../components/PdfChecklistImport";
 import EmployeeFieldNotes from './EmployeeFieldNotes';
 import SharedProjectStatus from "../components/SharedProjectStatus";
 import AdminCaseFinance from "../components/AdminCaseFinance";
@@ -577,6 +578,7 @@ export default function InquiryDetail({
   const [adminScheduleError, setAdminScheduleError] = useState("");
   const [adminScheduleMessage, setAdminScheduleMessage] = useState("");
   const [showScheduleEditor, setShowScheduleEditor] = useState(false);
+  const [importRevision,bumpImport]=useState(0);
   const [selectedChecklistTemplate, setSelectedChecklistTemplate] = useState("");
   const checklistTemplateOptions = [
     { key: "tlv_flatt", label: "Flatt tak", details: "Takbelegg, sluk, oppkanter og gjennomføringer" },
@@ -5516,6 +5518,11 @@ export default function InquiryDetail({
             </div>
             <div className="text-xs text-slate-400">Registrert taktype: <strong className="text-white">{inquiry.roof_type || inquiry.roofType || "Ukjent"}</strong></div>
           </div>
+          {!isDigitalBefaring && report?.status!=="godkjent" && report?.status!=="publisert" &&
+            <PdfChecklistImport key={inquiryId} inquiry={inquiryId} roof={inquiry.roof_type||inquiry.roofType||""}
+              disabled={loadingFieldStatus||!!fieldError} refresh={async()=>{
+                setSelectedChecklistTemplate("");bumpImport(v=>v+1);await fetchFieldStatus();
+              }}/> }
           {[inquiry.inquiry_type, inquiry.recommended_service].some(value => String(value || "").toLowerCase() === "lekkasjesok") && (
             <AdminLeakSearchCompletion inquiryId={inquiryId} onCompletion={setActualLeakDate}/>
           )}
@@ -5544,7 +5551,7 @@ export default function InquiryDetail({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h4 className="text-sm font-black text-white">
-                  Registreringer fra prosjektleder
+                  Registrerte kontrollpunkter
                 </h4>
                 <p className="mt-1 text-xs text-slate-400">
                   Lagrede kontrollpunkter og dokumentasjon fra oppdraget.
@@ -5618,7 +5625,7 @@ export default function InquiryDetail({
                           <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-bold uppercase text-amber-200">
                             {item.status === "ikke_aktuell"
                               ? "Ikke aktuell"
-                              : item.status}
+                              : item.status || "Ikke vurdert"}
                           </span>
                         </div>
 
@@ -6000,7 +6007,7 @@ export default function InquiryDetail({
 
         {!isDigitalBefaring && (
           <div id="reports" className={`${adminCaseTab === "reports" ? "" : "hidden"} scroll-mt-6`}>
-            <AdminReportReview inquiryId={inquiryId} requestedReport={requestedReport} onBack={requestedReport ? () => setAdminCaseTab("overview") : undefined} onChanged={() => {
+            <AdminReportReview importRevision={importRevision} inquiryId={inquiryId} requestedReport={requestedReport} onBack={requestedReport ? () => setAdminCaseTab("overview") : undefined} onChanged={() => {
               setReportStatusBeforeRefresh(requestedReport === "rapport2" || report?.status === "publisert" ? null : report?.status || null);
               void fetchFieldStatus();
             }} />

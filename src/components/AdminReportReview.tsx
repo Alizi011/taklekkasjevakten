@@ -142,6 +142,7 @@ interface AdminSectionsDocument {
 type ClosureType = "avsluttet" | "vedlikehold" | "garanti";
 
 interface AdminReportReviewProps {
+  importRevision?:number;
   inquiryId: number;
   customerName?: string;
   address?: string;
@@ -205,10 +206,6 @@ function tgClass(status?: string) {
 
 function normalizeItemKey(row: ChecklistRow): string {
   return String(row.item_id || row.category || row.id);
-}
-
-function boolValue(value: PhotoData["include_in_report"]): boolean {
-  return value === true || value === 1 || value === "1";
 }
 
 function extractNumberedSection(text: string, number: number): string {
@@ -374,7 +371,7 @@ export default function AdminReportReview({
   address,
   onBack,
   onChanged,
-  requestedReport,
+  requestedReport, importRevision,
 }: AdminReportReviewProps) {
   const [report, setReport] = useState<ReportData | null>(null);
   const [approvalLocked, setApprovalLocked] = useState(false);
@@ -486,7 +483,7 @@ export default function AdminReportReview({
   const [returning, setReturning] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [reopening, setReopening] = useState(false);
-  const [savingPhotoId, setSavingPhotoId] = useState<number | null>(null);
+
   const [creatingDraft, setCreatingDraft] = useState(false);
   // Kun visning: påvirker ikke lagrede rapporter eller kontrollpunktdata.
   const [sourceSearch, setSourceSearch] = useState("");
@@ -555,7 +552,7 @@ export default function AdminReportReview({
 
   const photoEntries = useMemo(() => new Map(documentation.filter(d => d.source_type === "photo").map(d => [d.key,d])), [documentation]);
   const selectedPhotoCount = useMemo(
-    () => photos.filter((photo) => Boolean(photo.photo_url) && (photo.checklist_item_id ? boolValue(photo.include_in_report) : photoEntries.get("photo:"+photo.id)?.included)).length,
+    () => photos.filter((photo) => Boolean(photo.photo_url) && photoEntries.get("photo:"+photo.id)?.included).length,
     [photos,photoEntries]
   );
 
@@ -773,6 +770,33 @@ export default function AdminReportReview({
   useEffect(() => {
     if (inquiryId > 0) void loadReviewData();
   }, [inquiryId, requestedReport]);
+
+  useEffect(()=>{
+    if(!importRevision||!report?.id||Number(report.inquiry_id)!==inquiryId)return;
+    const controller=new AbortController();
+    const get=async(path:string)=>{
+      const res=await fetch(apiUrl("/"+path+".php?inquiry_id="+inquiryId),{signal:controller.signal,cache:"no-store"});
+      const data=await res.json();
+      if(!res.ok||!data.success||!Array.isArray(data[path]))throw Error();
+      return data[path];
+    };
+    void Promise.all([get("checklists"),get("photos")]).then(([rows,pics])=>{
+      if(controller.signal.aborted)return;
+      setChecklistRows(rows);setPhotos(pics);
+      const initial=createInitialSections(null,rows);
+      setAdminSections(current=>{
+        if(!current)return current;
+        const items={...current.items};
+        rows.forEach((row:ChecklistRow)=>{
+          const k=normalizeItemKey(row);
+          if(!items[k])items[k]={...initial.items[k],admin_text:row.comment||""};
+        });
+        return {...current,items};
+      });
+      void loadDocumentation(report.id,true);
+    }).catch(()=>{if(!controller.signal.aborted)setError("Lagre egne endringer før du åpner rapporten på nytt for å hente sjekklisten.")});
+    return ()=>controller.abort();
+  },[importRevision,inquiryId,report?.id]);
 
   const loadReportApprovals = async (
     reportType: "rapport1" | "rapport2",
@@ -1699,100 +1723,6 @@ export default function AdminReportReview({
     setMessage("AI-forslaget er satt inn som ulagret rapporttekst. Kontroller og trykk Lagre.");
   };
 
-  const invalidatePdfAfterDocumentationChange = async () => {
-    // PUBLISHED_REPORT_PDF_PROTECTION_V1
-    // En publisert Rapport 1 er låst og beholder sin godkjente PDF.
-    if (report?.status === "publisert") {
-      return;
-    }
-    try {
-      const res = await fetch(apiUrl("/reports.php"), {
-        credentials: "include",
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          inquiry_id: inquiryId,
-          pdf_url: "",
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.report) {
-        setReport(data.report);
-      } else {
-        setReport((current) =>
-          current ? { ...current, pdf_url: null } : current
-        );
-      }
-    } catch {
-      setReport((current) =>
-        current ? { ...current, pdf_url: null } : current
-      );
-    }
-  };
-
-  const togglePhotoForReport = async (
-    photo: PhotoData,
-    include: boolean
-  ) => {
-    setSavingPhotoId(photo.id);
-    setError("");
-    setMessage("");
-
-    try {
-      const formData = new FormData();
-      formData.append("photo_id", String(photo.id));
-      formData.append("inquiry_id", String(inquiryId));
-      formData.append("include_in_report", include ? "1" : "0");
-      if (
-        photo.report_sort_order !== null &&
-        photo.report_sort_order !== undefined
-      ) {
-        formData.append(
-          "report_sort_order",
-          String(photo.report_sort_order)
-        );
-      } else {
-        formData.append("report_sort_order", "");
-      }
-
-      const res = await fetch(apiUrl("/photos.php"), {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(
-          data.message || "Kunne ikke oppdatere bildevalget."
-        );
-      }
-
-      const updated: PhotoData = data.photo || {
-        ...photo,
-        include_in_report: include ? 1 : 0,
-      };
-
-      setPhotos((current) =>
-        current.map((item) => (item.id === photo.id ? updated : item))
-      );
-
-      await invalidatePdfAfterDocumentationChange();
-      setMessage(
-        include
-          ? "Bildet er valgt inn i rapporten. Oppdater PDF når du er klar."
-          : "Bildet er tatt ut av rapporten. Oppdater PDF når du er klar."
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Kunne ikke oppdatere bildevalget."
-      );
-    } finally {
-      setSavingPhotoId(null);
-    }
-  };
-
   const toggleExpanded = (key: string) => {
     setExpandedItems((current) => ({
       ...current,
@@ -2464,7 +2394,7 @@ export default function AdminReportReview({
               <div className="flex flex-wrap gap-2">
                 {adminSections && editable && report.status!=="godkjent" && report.status!=="publisert" && Number(report.inquiry_id)===Number(inquiryId) &&
                   <ReportPdfImport key={inquiryId+":"+report.id} inquiry={Number(inquiryId)} report={report.id}
-                    disabled={saving||generatingPdf||approving||returning||publishing||!!approvalBusy||!!documentationSaving||documentationLoading||!!savingPhotoId||aiBusy||languageBusy||aiSaving}
+                    disabled={saving||generatingPdf||approving||returning||publishing||!!approvalBusy||!!documentationSaving||documentationLoading||aiBusy||languageBusy||aiSaving}
                     apply={parts=>{
                       setAdminSections(current=>current?mergeParts(current,parts):current);
                       setMobilePanel("sources");
@@ -2655,7 +2585,7 @@ export default function AdminReportReview({
                           itemPhotos.filter((photo) => photo.audio_url).length +
                           (row.audio_url ? 1 : 0);
                         const selectedCount = itemPhotos.filter((photo) =>
-                          Boolean(photo.photo_url) && boolValue(photo.include_in_report)
+                          Boolean(photo.photo_url) && photoEntries.get("photo:"+photo.id)?.included
                         ).length;
 
                         return (
@@ -2890,9 +2820,8 @@ export default function AdminReportReview({
                                   ) : (
                                     <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                                       {itemPhotos.filter((photo) => Boolean(photo.photo_url)).map((photo) => {
-                                        const selected = boolValue(
-                                          photo.include_in_report
-                                        );
+                                        const entry=photoEntries.get("photo:"+photo.id);
+                                        const selected=entry?.included;
                                         const imageUrl = photo.photo_url
                                           ? apiAssetUrl(photo.photo_url)
                                           : "";
@@ -2937,32 +2866,23 @@ export default function AdminReportReview({
 
                                               <button
                                                 type="button"
-                                                disabled={
-                                                  savingPhotoId === photo.id ||
-                                                  !editable ||
-                                                  report.status === "publisert"
-                                                }
-                                                onClick={() =>
-                                                  void togglePhotoForReport(
-                                                    photo,
-                                                    !selected
-                                                  )
-                                                }
+                                                disabled={!entry||!!documentationSaving||documentationLoading||!editable||report.status==="godkjent"||report.status==="publisert"}
+                                                onClick={()=>entry&&void saveDocumentationEntry(entry,{included:!entry.included,review_status:"unreviewed",suggested_text:"",approved_text:""})}
                                                 className={`mt-2 w-full px-2 py-2 rounded-xl border text-[10px] font-black flex items-center justify-center gap-1.5 disabled:opacity-50 ${
                                                   selected
                                                     ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                                                     : "bg-slate-900 border-slate-700 text-slate-400"
                                                 }`}
                                               >
-                                                {savingPhotoId === photo.id ? (
+                                                {entry && documentationSaving===entry.key ? (
                                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                                 ) : selected ? (
                                                   <Check className="w-3.5 h-3.5" />
                                                 ) : (
                                                   <Camera className="w-3.5 h-3.5" />
                                                 )}
-                                                {selected
-                                                  ? "Med i PDF"
+                                                {!entry?"Mangler bildevalg":selected
+                                                  ? "Valgt i PDF · Ta ut"
                                                   : "Velg inn"}
                                               </button>
                                             </div>
