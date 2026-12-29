@@ -1,3 +1,5 @@
+import ReportPdfImport from "./ReportPdfImport";
+import {appendPart,mergeParts} from "../lib/reportPdf";
 import ReportApprovalWorkflow from "../components/ReportApprovalWorkflow";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -586,7 +588,7 @@ export default function AdminReportReview({
   // Eget Core-endepunkt: endrer aldri kildedata i TLV eller eksisterende AI-utkast.
   const documentationUrl = apiUrl("/tlv_report_documentation.php");
 
-  const loadDocumentation = async (tlvReportId: number) => {
+  const loadDocumentation = async (tlvReportId: number, preserve = false) => {
     setDocumentationLoading(true);
     setDocumentationError("");
     try {
@@ -599,10 +601,10 @@ export default function AdminReportReview({
         throw new Error(data.message || "Kunne ikke hente dokumentasjonsvalgene.");
       }
       setDocumentation(data.items as DocumentationEntry[]);
-      setDocumentationEdits(Object.fromEntries((data.items as DocumentationEntry[]).map((item) => [
+      setDocumentationEdits(old => ({...Object.fromEntries((data.items as DocumentationEntry[]).map((item) => [
         item.key,
         { suggested: item.suggested_text || "", approved: item.approved_text || item.suggested_text || item.original_text || "" }
-      ])));
+      ])), ...(preserve ? old : {})}));
     } catch (err) {
       setDocumentationError(err instanceof Error ? err.message : "Kunne ikke hente dokumentasjonen.");
     } finally {
@@ -1241,7 +1243,7 @@ export default function AdminReportReview({
       }
       const expected = ["summary", "scope", "recommendations", "consequences", "limitations"] as const;
       const returned = persisted as Partial<AdminSectionsDocument> | null;
-      if (!returned || expected.some((field) => returned[field] !== submitted[field]) ||
+      if (!returned || (submitted.main_cause && returned.main_cause!==submitted.main_cause) || expected.some((field) => returned[field] !== submitted[field]) ||
           JSON.stringify(returned.items) !== JSON.stringify(submitted.items)) {
         throw new Error("Serveren bekreftet ikke den nye rapportteksten. Feltene er beholdt lokalt – ikke lukk rapporten før lagringen er kontrollert.");
       }
@@ -2013,6 +2015,10 @@ export default function AdminReportReview({
                 </div>
 
                 <div className="p-5">
+                  {completionEditable && completionReport.status !== "godkjent" && Number(completionReport.inquiry_id)===Number(inquiryId) &&
+                    <div className="mb-3"><ReportPdfImport key={inquiryId+":"+completionReport.id} completion inquiry={Number(inquiryId)} report={completionReport.id}
+                      disabled={completionSaving||completionPdfBusy||!!approvalBusy}
+                      apply={parts=>setCompletionDraft(old=>parts.reduce(appendPart,old))}/></div>}
                   <textarea
                     value={completionDraft}
                     onChange={(event) =>
@@ -2454,6 +2460,37 @@ export default function AdminReportReview({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                {adminSections && editable && report.status!=="godkjent" && report.status!=="publisert" && Number(report.inquiry_id)===Number(inquiryId) &&
+                  <ReportPdfImport key={inquiryId+":"+report.id} inquiry={Number(inquiryId)} report={report.id}
+                    disabled={saving||generatingPdf||approving||returning||publishing||!!approvalBusy||!!documentationSaving||documentationLoading||!!savingPhotoId||aiBusy||languageBusy||aiSaving}
+                    apply={parts=>{
+                      setAdminSections(current=>current?mergeParts(current,parts):current);
+                      setMobilePanel("sources");
+                      setPreviewFocused(false);
+                    }}
+                    upload={async (photo,index)=>{
+                      const bytes=Uint8Array.from(atob(photo.src.split(",")[1]),c=>c.charCodeAt(0));
+                      const form=new FormData();
+                      form.append("inquiry_id",String(inquiryId));
+                      form.append("documentation_phase","1");
+                      form.append("photo",new Blob([bytes],{type:"image/jpeg"}),"rapport-"+report.id+"-"+(index+1)+".jpg");
+                      form.append("caption_text",photo.caption.trim());
+                      form.append("include_in_report","0");
+                      form.append("report_sort_order",String(Math.max(0,...photos.map(p=>Number(p.report_sort_order)||0))+index+1));
+                      const response=await fetch(apiUrl("/photos.php"),{method:"POST",body:form});
+                      const data=await response.json();
+                      if(!response.ok||!data.success)throw Error();
+                    }}
+                    refresh={async ()=>{
+                      try{
+                        const res=await fetch(apiUrl("/photos.php?inquiry_id="+inquiryId),{cache:"no-store"});
+                        const data=await res.json();
+                        if(!res.ok||!data.success||!Array.isArray(data.photos))throw Error();
+                        setPhotos(data.photos);
+                        await loadDocumentation(report.id,true);
+                      }catch{setError("Lagre utkastet før du laster siden på nytt for å hente bildene.")}
+                    }}
+                  />}
                 <div className="flex rounded-xl border border-slate-700 p-1 xl:hidden" aria-label="Velg arbeidsområde">
                   <button type="button" onClick={() => setMobilePanel("sources")}
                     className={`rounded-lg px-3 py-2 text-xs font-bold ${mobilePanel === "sources" ? "bg-amber-400 text-slate-950" : "text-slate-300"}`}>
