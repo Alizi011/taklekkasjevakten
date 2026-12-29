@@ -229,7 +229,7 @@ export default function ChecklistManager({
   }, [initialRoofType, retrospective]);
 
   const savedIds = useMemo(
-    () => new Set(savedRows.map((row) => row.item_id)),
+    () => new Set(savedRows.filter(row=>Boolean(row.status)).map((row) => row.item_id)),
     [savedRows]
   );
 
