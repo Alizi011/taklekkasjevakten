@@ -10,8 +10,8 @@ concurrency:
   group: tlv-production-operations
   cancel-in-progress: false
 env:
-  RELEASE_RUN_ID: '52425179209'
-  RELEASE_SHA: 'c86326851af4ece3d18395910ff404db56be987a'
+  RELEASE_RUN_ID: '52433095458'
+  RELEASE_SHA: '0a926c2a6c36faf247f4cc691b67cb505c3542b5'
 jobs:
   verify:
     if: ${{ contains(github.event.head_commit.message, '[publish-tlv-shared-status]') }}
@@ -44,7 +44,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: shared-project-status-frontend-candidate
-          run-id: '52425179209'
+          run-id: '52433095458'
           github-token: ${{ github.token }}
           path: release
       - name: Validate artifact checksum and strict static-file allowlist
@@ -106,7 +106,7 @@ jobs:
       - name: Check shared status source placement
         uses: actions/checkout@v4
         with:
-          ref: 'c86326851af4ece3d18395910ff404db56be987a'
+          ref: '0a926c2a6c36faf247f4cc691b67cb505c3542b5'
           path: candidate-source
           persist-credentials: false
       - name: Validate shared status placement
@@ -122,6 +122,9 @@ jobs:
           set -euo pipefail
           test "$(grep -c '<EmployeeFieldNotes ' candidate-source/src/pages/InquiryDetail.tsx)" = 2
           grep -Fq 'admin_employee_notes.php' release/dist/assets/index-*.js
+          grep -Fq 'admin_tlv_lists.php' release/dist/assets/index-*.js
+          code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://taklekkasjevakten.no' -H 'Content-Type: application/json' -d '{"inquiry_id":28}' https://api.taklekkasjevakten.no/api/admin_tlv_lists.php)"
+          [[ "$code" == 401 ]]
           code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://taklekkasjevakten.no' -H 'Content-Type: application/json' -d '{"inquiry_id":28}' https://api.taklekkasjevakten.no/api/admin_employee_notes.php)"
           case "$code" in 401|403) echo "Internal notes: HTTP $code";; *) exit 1;; esac
           url=https://api.taklekkasjevakten.no/api/project_work_status.php
@@ -129,12 +132,12 @@ jobs:
             code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://taklekkasjevakten.no' -H 'Content-Type: application/json' -d "{\"action\":\"$action\",\"inquiry_id\":27}" "$url")"
             case "$code" in 401|403) echo "$action: HTTP $code";; *) exit 1;; esac
           done
-          curl -fsSL --max-time 30 -H 'Cache-Control: no-cache' https://taklekkasjevakten.no/ > /tmp/tlv-live.html
-          grep -Fq 'assets/index-DZgWMHG6.js' /tmp/tlv-live.html
+          curl -fsSL --max-time 30 -H 'Cache-Control: no-cache' "https://taklekkasjevakten.no/?release-check=$GITHUB_RUN_ID" > /tmp/tlv-live.html
+          grep -Fq 'assets/index-BPkPrYhY.js' /tmp/tlv-live.html
           grep -Fq 'assets/index-DCo5Ip4d.css' /tmp/tlv-live.html
-          curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-DZgWMHG6.js -o /tmp/tlv-live.js
+          curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-BPkPrYhY.js -o /tmp/tlv-live.js
           curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-DCo5Ip4d.css -o /tmp/tlv-live.css
-          echo 'e617140da7713a9c0b7cd1d0a53477a8980e332fc928b2104569f640af3bf557  /tmp/tlv-live.js' | sha256sum -c -
+          echo 'd7b6fc6e17482621fdeaf2f7da6a5e268a1675f7a08b3d01a62731fe9ab33c6b  /tmp/tlv-live.js' | sha256sum -c -
           echo '3daa96b78645e4ce118f01c5ff55530e2b10ead4202b0c2c07b2abc26a193a55  /tmp/tlv-live.css' | sha256sum -c -
       - uses: actions/upload-artifact@v4
         with:
