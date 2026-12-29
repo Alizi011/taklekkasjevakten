@@ -11,7 +11,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,3 +31,19 @@ jobs:
           grep -Fq 'admin_pdf_checklist.php' /tmp/app
           grep -Fq 'Importer PDF til sjekkliste' /tmp/app
           echo IMPORT_BUTTON_CONFIRMED
+          for attempt in {1..18}; do
+            ok=yes
+            for path in /admin / /min-side /prosjekt /bedriftsportal; do
+              curl -4fsSL --max-time 25 --retry 2 -D /tmp/headers "https://taklekkasjevakten.no$path" -o /tmp/page
+              if grep -Eiq '^cache-control:.*no-cache.*no-store' /tmp/headers && grep -Fq "$js" /tmp/page; then
+                echo "NORMAL_OK $path $js"
+              else
+                echo "NORMAL_WAIT $path"
+                grep -i '^age:' /tmp/headers || true
+                ok=no
+              fi
+            done
+            if [[ "$ok" == yes ]]; then exit 0; fi
+            sleep 30
+          done
+          exit 1
