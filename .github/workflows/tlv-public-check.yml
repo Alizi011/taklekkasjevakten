@@ -1,0 +1,33 @@
+name: TLV public version check
+on:
+  push:
+    branches: [release/shared-project-status-20261209]
+    paths: ['.github/workflows/tlv-public-check.yml']
+permissions:
+  contents: read
+concurrency:
+  group: tlv-public-read
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check normal URLs and fresh HTML
+        run: |
+          set -euo pipefail
+          for path in /admin / /min-side /prosjekt /bedriftsportal "/admin?check=$GITHUB_RUN_ID"; do
+            echo "ROUTE $path"
+            curl -4fsSL --max-time 25 --retry 2 -D /tmp/headers "https://taklekkasjevakten.no$path" -o /tmp/page
+            grep -iE '^(HTTP/|age:|cache-control:|server:|expires:|x-cache:|via:|last-modified:|x-varnish:|vary:|etag:)' /tmp/headers || true
+            grep -oE 'assets/index-[a-zA-Z0-9_-]+\.js' /tmp/page
+          done
+          grep -Eiq '^cache-control:.*no-cache.*no-store' /tmp/headers
+          js="$(grep -oE 'assets/index-[A-Za-z0-9_-]+\.js' /tmp/page|head -1)"
+          curl -4fsSL --max-time 50 https://taklekkasjevakten.no/$js -o /tmp/app
+          grep -Fq 'admin_pdf_checklist.php' /tmp/app
+          grep -Fq 'Importer PDF til sjekkliste' /tmp/app
+          echo IMPORT_BUTTON_CONFIRMED
