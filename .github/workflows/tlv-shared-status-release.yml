@@ -10,8 +10,8 @@ concurrency:
   group: tlv-production-operations
   cancel-in-progress: false
 env:
-  RELEASE_RUN_ID: '52528826510'
-  RELEASE_SHA: '3e048f49755a355e12b4419fa57b9b88b601a5e5'
+  RELEASE_RUN_ID: '52640116926'
+  RELEASE_SHA: '91dc0e41c7a6518a313b21d460719814a61e67bd'
 jobs:
   verify:
     if: ${{ contains(github.event.head_commit.message, '[publish-tlv-shared-status]') }}
@@ -44,7 +44,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: shared-project-status-frontend-candidate
-          run-id: '52528826510'
+          run-id: '52640116926'
           github-token: ${{ github.token }}
           path: release
       - name: Validate artifact checksum and strict static-file allowlist
@@ -106,7 +106,7 @@ jobs:
       - name: Check shared status source placement
         uses: actions/checkout@v4
         with:
-          ref: '3e048f49755a355e12b4419fa57b9b88b601a5e5'
+          ref: '91dc0e41c7a6518a313b21d460719814a61e67bd'
           path: candidate-source
           persist-credentials: false
       - name: Validate shared status placement
@@ -135,12 +135,12 @@ jobs:
             case "$code" in 401|403) echo "$action: HTTP $code";; *) exit 1;; esac
           done
           curl -fsSL --max-time 30 -H 'Cache-Control: no-cache' "https://taklekkasjevakten.no/?release-check=$GITHUB_RUN_ID" > /tmp/tlv-live.html
-          grep -Fq 'assets/index-BtJJkFvY.js' /tmp/tlv-live.html
-          grep -Fq 'assets/index-CeI5EXR4.css' /tmp/tlv-live.html
-          curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-BtJJkFvY.js -o /tmp/tlv-live.js
-          curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-CeI5EXR4.css -o /tmp/tlv-live.css
-          echo 'b2dfa2d5ced3e6a37c8654952a35c4ba66622fa9ae19db46d33be8ac9b6f827b  /tmp/tlv-live.js' | sha256sum -c -
-          echo 'eb2011abbb67ed81eaabfa19d8637a877141498677e784a11372d08e51167e75  /tmp/tlv-live.css' | sha256sum -c -
+          grep -Fq 'assets/index-B9yXYYm7.js' /tmp/tlv-live.html
+          grep -Fq 'assets/index-C2Yv58FF.css' /tmp/tlv-live.html
+          curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-B9yXYYm7.js -o /tmp/tlv-live.js
+          curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-C2Yv58FF.css -o /tmp/tlv-live.css
+          echo '5397711daee6ccde9cb426064b35c00d5497363f9283a7567846bfe1fea9f30b  /tmp/tlv-live.js' | sha256sum -c -
+          echo '01361b331a911eda346d6740cfc8a9dee4392f93af223ed2cb948ce9aeb959a3  /tmp/tlv-live.css' | sha256sum -c -
       - uses: actions/upload-artifact@v4
         with:
           name: verified-frontend
@@ -245,7 +245,7 @@ jobs:
             expected_css="$("${SSH[@]}" "$REMOTE" "cd tlv-github-staging/$RELEASE_SHA && grep -oE 'assets/index-[A-Za-z0-9_-]+\.css' dist/index.html | head -1")"
             [[ -n "$expected_js" && -n "$expected_css" ]] || return 1
             "${SSH[@]}" "$REMOTE" "cmp -s /webroots/www/index.html tlv-github-staging/$RELEASE_SHA/dist/index.html && cmp -s /webroots/www/$expected_js tlv-github-staging/$RELEASE_SHA/dist/$expected_js && cmp -s /webroots/www/$expected_css tlv-github-staging/$RELEASE_SHA/dist/$expected_css" || return 1
-            for path in / /admin /min-side /prosjekt /bedriftsportal; do
+            for path in / /vart-arbeid /admin /min-side /prosjekt /bedriftsportal; do
               live_html="$(curl --fail --silent --show-error --location --retry 2 --max-time 25 -D /tmp/tlv-route-headers "https://taklekkasjevakten.no$path")" || return 1
               grep -Eiq '^cache-control:.*no-cache.*no-store' /tmp/tlv-route-headers || return 1
               grep -Fq "$expected_js" <<<"$live_html" || return 1
