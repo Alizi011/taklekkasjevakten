@@ -77,7 +77,8 @@ jobs:
           set -euo pipefail
           [[ "$BASE_JS" =~ ^[a-f0-9]{64}$ ]]
           fetch_asset(){ curl -4 -fsSL --connect-timeout 12 --max-time 45 --retry 3 --retry-all-errors -H 'Cache-Control: no-cache' "https://taklekkasjevakten.no/$1" -o "$2"; }
-          fetch_asset '' live.html
+          fetch_asset "?release-check=$GITHUB_RUN_ID" live.html
+          grep -oE 'assets/index-[A-Za-z0-9_-]+\.(js|css)' live.html
           for asset in index-BPkPrYhY.js index-DCo5Ip4d.css;do
             grep -Fq "assets/$asset" live.html
             fetch_asset "assets/$asset" "$asset"
