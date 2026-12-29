@@ -77,6 +77,8 @@ validate_stage() {
   MANIFEST="$STAGE/release-checksums.txt"
   [[ -s "$DIST/index.html" && -s "$MANIFEST" ]] || fail 'Staged release missing'
   [[ -z "$(find "$DIST" -type l -print -quit)" ]] || fail 'Symlink in stage'
+  # GNU sha256sum uses two spaces in text mode and space-star in binary mode.
+  local pattern='^[a-f0-9]{64} [ *]dist/[A-Za-z0-9_./-]+$'
   local file relative line
   local -A files=() hashes=()
   while IFS= read -r -d '' file; do
@@ -90,7 +92,7 @@ validate_stage() {
     files["dist/$relative"]=1
   done < <(find "$DIST" -type f -print0)
   while IFS= read -r line; do
-    [[ "$line" =~ ^[a-f0-9]{64}\ \ dist/[A-Za-z0-9_./-]+$ ]] || fail 'Unsafe checksum manifest line'
+    [[ "$line" =~ $pattern ]] || fail 'Unsafe checksum manifest line'
     local p="${line:66}"
     [[ -n "${files[$p]:-}" && -z "${hashes[$p]:-}" ]] || fail 'Manifest does not match release'
     hashes[$p]=1
@@ -196,6 +198,8 @@ recover_on_error() {
 }
 
 case "$ACTION" in
+  validate-artifact)
+    validate_stage ;;
   preflight)
     validate_stage; get_active; echo 'PREFLIGHT PASSED - LIVE WEBSITE UNCHANGED' ;;
   backup)

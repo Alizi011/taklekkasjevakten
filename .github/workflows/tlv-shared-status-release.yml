@@ -88,6 +88,21 @@ jobs:
           css="$(grep -oE 'assets/index-[A-Za-z0-9_-]+\.css' dist/index.html | head -1)"
           test -s "dist/$js" && test -s "dist/$css"
           echo "Candidate hashes and index asset references verified"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: release-engine
+          persist-credentials: false
+      - name: Test server manifest parser against exact candidate before production
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp_home="$(mktemp -d)"
+          stage="$tmp_home/tlv-github-staging/$RELEASE_SHA"
+          mkdir -p "$stage"
+          cp -a release/dist release/release-checksums.txt "$stage/"
+          awk 'substr($0,66,1)=="*" {n++} END {print "Binary entries:", n+0}' "$stage/release-checksums.txt"
+          HOME="$tmp_home" bash release-engine/.github/scripts/tlv-frontend-deploy.sh validate-artifact "$RELEASE_SHA"
       - name: Check shared status source placement
         uses: actions/checkout@v4
         with:
