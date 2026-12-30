@@ -1,3 +1,4 @@
+import PerunAdminLink from '../PerunAdminLink'
 import PortalSwitch from '../PortalSwitch'
 import CustomerCasePhotoGallery from "../components/CustomerCasePhotoGallery";
 import CustomerMyCases from "../components/CustomerMyCases";
@@ -3043,6 +3044,7 @@ export default function CustomerDashboard({
             </button>
           </div>
         </header>
+      {previewMode&&previewInquiryId&&!location.hash.startsWith('#perun-preview-')&&<PerunAdminLink key={previewInquiryId} inquiry={previewInquiryId}/>}
       {!previewMode&&<div className="mx-auto max-w-[1440px] px-4 md:px-8"><PortalSwitch /></div>}
 
         <main className="mx-auto max-w-[1240px] px-4 py-6 md:px-8">
@@ -3584,6 +3586,7 @@ export default function CustomerDashboard({
           </div>
         </div>
       </header>
+      {previewMode&&previewInquiryId&&!location.hash.startsWith('#perun-preview-')&&<PerunAdminLink key={previewInquiryId} inquiry={previewInquiryId}/>}
       {!previewMode&&<div className="mx-auto max-w-[1440px] px-4 md:px-8"><PortalSwitch /></div>}
 
 
