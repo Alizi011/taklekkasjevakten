@@ -2415,13 +2415,12 @@ export default function CustomerDashboard({
       setTokenLoginError("");
 
       try {
-        const query = magicToken
-          ? `t=${encodeURIComponent(magicToken)}`
-          : `s=${encodeURIComponent(String(savedSession))}`;
-
-        const res = await fetch(
-          apiUrl(`/customer_portal_access.php?${query}`)
-        );
+        const res = magicToken
+          ? await fetch(apiUrl('/customer_portal_access.php?t='+encodeURIComponent(magicToken)))
+          : await fetch(apiUrl('/customer_portal_access.php'),{
+              method:'POST',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({action:'resume',session_token:savedSession})
+            });
         const data = await res.json();
 
         if (!res.ok || !data.success || !data.access?.inquiry_id) {

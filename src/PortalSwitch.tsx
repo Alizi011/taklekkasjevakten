@@ -29,11 +29,11 @@ function take(key:string):string{
 async function transfer(fragment:string){
  const [step,a,b]=fragment.split('.')
  if(!valid(a)) throw Error()
- if(step==='start'){
+ if(step==='start'||step==='start-www'){
   const verifier=random()
   remember('destination',verifier)
   const challenge=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))))
-  location.replace(other+'#portal-approve.'+a+'.'+challenge)
+  location.replace((step==='start-www'?other.replace('https://','https://www.'):other)+'#portal-approve.'+a+'.'+challenge)
  }else if(step==='approve' && valid(b)){
   if(take('source')!==a) throw Error()
   const result=await call('issue',{challenge:b})
@@ -81,7 +81,7 @@ export default function PortalSwitch(){
   try{
    const state=random()
    remember('source',state)
-   location.assign(other+'#portal-start.'+state)
+   location.assign(other+(location.hostname.startsWith('www.')?'#portal-start-www.':'#portal-start.')+state)
   }catch{fail(true)}
  }
  return <div className="flex flex-wrap items-center gap-2 py-2">
