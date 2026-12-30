@@ -5712,12 +5712,12 @@ export default function InquiryDetail({
                             >
                               {photo.photo_url && (
                                 <a
-                                  href={new URL(photo.photo_url, apiUrl("/")).href}
+                                  href={customerAttachmentUrl(photo.photo_url)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                 >
                                   <img
-                                    src={new URL(photo.photo_url, apiUrl("/")).href}
+                                    src={customerAttachmentUrl(photo.photo_url)}
                                     alt={photo.caption_text || "Dokumentasjon"}
                                     loading="lazy"
                                     className="max-h-64 w-full rounded-lg object-contain"
@@ -5744,7 +5744,7 @@ export default function InquiryDetail({
 
                         {item.photo_url && (
                           <a
-                            href={new URL(item.photo_url, apiUrl("/")).href}
+                            href={customerAttachmentUrl(item.photo_url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="mt-3 inline-block text-xs text-amber-300 underline"
@@ -5791,12 +5791,12 @@ export default function InquiryDetail({
                         >
                           {photo.photo_url && (
                             <a
-                              href={new URL(photo.photo_url, apiUrl("/")).href}
+                              href={customerAttachmentUrl(photo.photo_url)}
                               target="_blank"
                               rel="noopener noreferrer"
                             >
                               <img
-                                src={new URL(photo.photo_url, apiUrl("/")).href}
+                                src={customerAttachmentUrl(photo.photo_url)}
                                 alt={photo.caption_text || "Prosjektbilde"}
                                 loading="lazy"
                                 className="h-44 w-full object-cover"
