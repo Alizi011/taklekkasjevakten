@@ -1,3 +1,4 @@
+import PerunPreview from './PerunPreview';
 import AgreementSigningPage from "./pages/AgreementSigningPage";
 import { useEffect, useState } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
@@ -113,6 +114,7 @@ function App() {
         checkingSession ? (
           <div className="min-h-screen bg-[#0b0f17] flex items-center justify-center text-slate-200">Kontrollerer innlogging...</div>
         ) : isAuthenticated ? (
+          location.hash.startsWith("#perun-preview-") ? <PerunPreview key={location.hash} fragment={location.hash}/> :
           <AdminDashboard onLogout={() => { void handleLogout(); }} />
         ) : (
           <AdminLogin onLogin={() => setIsAuthenticated(true)} />

@@ -1017,6 +1017,7 @@ export default function CustomerDashboard({
   });
 
   const savePreinspection = async (submit: boolean) => {
+    if (previewMode) { window.alert("Forhåndsvisningen er skrivebeskyttet."); return; }
     const currentInquiryId = Number(inquiryData?.inquiry?.id || 0);
     if (!currentInquiryId) return;
 
@@ -1083,6 +1084,7 @@ export default function CustomerDashboard({
     category: string,
     files: FileList | File[] | null
   ) => {
+    if (previewMode) { window.alert("Forhåndsvisningen er skrivebeskyttet."); return; }
     const inquiryId = Number(inquiryData?.inquiry?.id || 0);
     const selectedFiles = files ? Array.from(files) : [];
 
@@ -1212,6 +1214,7 @@ export default function CustomerDashboard({
   };
 
   const deletePreinspectionFile = async (file: PreinspectionFile) => {
+    if (previewMode) { window.alert("Forhåndsvisningen er skrivebeskyttet."); return; }
     const inquiryId = Number(inquiryData?.inquiry?.id || 0);
     if (!inquiryId || !file?.id) return;
 
@@ -1361,6 +1364,7 @@ export default function CustomerDashboard({
   };
 
   const chooseDigitalInspectionSlot = async () => {
+    if (previewMode) { window.alert("Forhåndsvisningen er skrivebeskyttet."); return; }
     if (
       !inquiryData?.inquiry?.id ||
       !selectedDigitalSlotId
@@ -1443,6 +1447,7 @@ export default function CustomerDashboard({
       | "customer_decline"
       | "customer_reopen"
   ) => {
+    if (previewMode) { window.alert("Forhåndsvisningen er skrivebeskyttet."); return; }
     if (!followupSchedule?.id || !inquiryData?.inquiry?.id) return;
 
     if (
@@ -1575,6 +1580,7 @@ export default function CustomerDashboard({
     offerId: number,
     action: "accept" | "reject"
   ) => {
+    if (previewMode) { window.alert("Forhåndsvisningen er skrivebeskyttet."); return; }
     const targetOffer = offers.find((item) => item.id === offerId) || offer;
 
     if (!targetOffer?.id || !inquiryData?.inquiry?.id) return;
@@ -1658,6 +1664,7 @@ export default function CustomerDashboard({
     setNewTimeRequestError("");
   }, [inquiryData?.inquiry?.id]);
   const requestNewTime = async () => {
+    if (previewMode) { window.alert("Forhåndsvisningen er skrivebeskyttet."); return; }
     if (!inquiryData?.inquiry?.id || requestingNewTime) return;
     setRequestingNewTime(true);
     setNewTimeRequestError("");
