@@ -1,3 +1,4 @@
+import PortalSwitch from '../PortalSwitch'
 import CustomerCasePhotoGallery from "../components/CustomerCasePhotoGallery";
 import CustomerMyCases from "../components/CustomerMyCases";
 import { messageFetch } from "../lib/messageApi";
@@ -3036,6 +3037,7 @@ export default function CustomerDashboard({
             </button>
           </div>
         </header>
+      {!previewMode&&<div className="mx-auto max-w-[1440px] px-4 md:px-8"><PortalSwitch /></div>}
 
         <main className="mx-auto max-w-[1240px] px-4 py-6 md:px-8">
           <div className="mb-5 rounded-3xl border border-slate-800 bg-gradient-to-r from-[#0a1a2d] to-[#081522] p-5 md:p-6">
@@ -3554,6 +3556,9 @@ export default function CustomerDashboard({
               <button
                 type="button"
                 onClick={() => {
+                  const session_token=localStorage.getItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY);
+                  localStorage.removeItem(CUSTOMER_PORTAL_SESSION_STORAGE_KEY);
+                  if(session_token)void fetch(apiUrl("/customer_portal_access.php"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout",session_token})}).catch(()=>{});
                   setIsLoggedIn(false);
                   setAccessCode("");
                 }}
@@ -3573,6 +3578,7 @@ export default function CustomerDashboard({
           </div>
         </div>
       </header>
+      {!previewMode&&<div className="mx-auto max-w-[1440px] px-4 md:px-8"><PortalSwitch /></div>}
 
 
 <div className="border-b border-slate-800/70 bg-[#071321]">
