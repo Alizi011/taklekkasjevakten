@@ -10,8 +10,8 @@ concurrency:
   group: tlv-production-operations
   cancel-in-progress: false
 env:
-  RELEASE_RUN_ID: '52640116926'
-  RELEASE_SHA: '91dc0e41c7a6518a313b21d460719814a61e67bd'
+  RELEASE_RUN_ID: '52642250612'
+  RELEASE_SHA: '943aa096aa3b823630ad40330bd3bb348835eb84'
 jobs:
   verify:
     if: ${{ contains(github.event.head_commit.message, '[publish-tlv-shared-status]') }}
@@ -44,7 +44,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: shared-project-status-frontend-candidate
-          run-id: '52640116926'
+          run-id: '52642250612'
           github-token: ${{ github.token }}
           path: release
       - name: Validate artifact checksum and strict static-file allowlist
@@ -106,7 +106,7 @@ jobs:
       - name: Check shared status source placement
         uses: actions/checkout@v4
         with:
-          ref: '91dc0e41c7a6518a313b21d460719814a61e67bd'
+          ref: '943aa096aa3b823630ad40330bd3bb348835eb84'
           path: candidate-source
           persist-credentials: false
       - name: Validate shared status placement
@@ -122,6 +122,7 @@ jobs:
           set -euo pipefail
           test "$(grep -c '<EmployeeFieldNotes ' candidate-source/src/pages/InquiryDetail.tsx)" = 2
           grep -Fq 'admin_employee_notes.php' release/dist/assets/index-*.js
+          grep -Fq 'Core-bilder' release/dist/assets/index-*.js
           grep -Fq 'admin_pdf_checklist.php' release/dist/assets/index-*.js
           grep -Fq 'Importer PDF' release/dist/assets/index-*.js
           grep -Fq 'admin_tlv_lists.php' release/dist/assets/index-*.js
@@ -135,11 +136,11 @@ jobs:
             case "$code" in 401|403) echo "$action: HTTP $code";; *) exit 1;; esac
           done
           curl -fsSL --max-time 30 -H 'Cache-Control: no-cache' "https://taklekkasjevakten.no/?release-check=$GITHUB_RUN_ID" > /tmp/tlv-live.html
-          grep -Fq 'assets/index-B9yXYYm7.js' /tmp/tlv-live.html
+          grep -Fq 'assets/index-Rz9qjEYz.js' /tmp/tlv-live.html
           grep -Fq 'assets/index-C2Yv58FF.css' /tmp/tlv-live.html
-          curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-B9yXYYm7.js -o /tmp/tlv-live.js
+          curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-Rz9qjEYz.js -o /tmp/tlv-live.js
           curl -fsSL --max-time 40 https://taklekkasjevakten.no/assets/index-C2Yv58FF.css -o /tmp/tlv-live.css
-          echo '5397711daee6ccde9cb426064b35c00d5497363f9283a7567846bfe1fea9f30b  /tmp/tlv-live.js' | sha256sum -c -
+          echo 'b2fcf954b7562d66b503c963c33cbe2d0db4f00adab2cc5e80583e98ee20b668  /tmp/tlv-live.js' | sha256sum -c -
           echo '01361b331a911eda346d6740cfc8a9dee4392f93af223ed2cb948ce9aeb959a3  /tmp/tlv-live.css' | sha256sum -c -
       - uses: actions/upload-artifact@v4
         with:
