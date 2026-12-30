@@ -459,6 +459,65 @@ function DetailBlock({
   );
 }
 
+function CoreGallery({ photos, url }: { photos: CoreCasePhoto[]; url: (id:number)=>string }) {
+  const [page, setPage] = useState(0);
+  const [active, setActive] = useState<number|null>(null);
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState<number[]>([]);
+  const size = 8;
+  const start = Math.min(page * size, Math.floor((photos.length-1)/size)*size);
+  const current = active === null ? null : photos[active];
+  const action = "rounded-lg border border-slate-600 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40";
+  function move(index:number) {
+    setActive(index);
+    setPage(Math.floor(index / size));
+  }
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><h4 className="font-bold text-white">Bilder fra Perun Core</h4>
+        <p className="mt-1 text-xs text-slate-400">Intern visning · Bildene deles ikke automatisk med kunden. Opptaksdato er ikke bekreftet.</p>
+      </div>
+      <div className="flex items-center gap-3">
+        <button type="button" className={action} disabled={!start} onClick={()=>setPage(start/size-1)}>Forrige</button>
+        <span aria-live="polite" className="text-xs text-slate-200">{start+1}–{Math.min(start+size,photos.length)} av {photos.length}</span>
+        <button type="button" className={action} disabled={start+size>=photos.length} onClick={()=>setPage(start/size+1)}>Neste</button>
+      </div>
+    </div>
+    {!!failed.length && <button type="button" className={action} onClick={()=>{setFailed([]);setRetry(x=>x+1)}}>Prøv å laste manglende bilder på nytt</button>}
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+      {photos.slice(start,start+size).map((photo,i)=>
+        <button type="button" key={photo.id} onClick={()=>move(start+i)}
+          className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900 text-left hover:border-cyan-400">
+          <div className="relative grid aspect-[4/3] place-items-center bg-slate-950 text-xs text-slate-400">
+            {failed.includes(photo.id) ? "Forhåndsvisning mangler" : <>
+              <span>Laster bilde …</span>
+              <img className="absolute inset-0 h-full w-full object-cover" alt="" decoding="async"
+                src={url(photo.id)+"&preview=1"+(retry?"&retry="+retry:"")}
+                onError={()=>setFailed(ids=>[...ids,photo.id])}/>
+            </>}
+          </div>
+          <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-200">
+            <span className="text-cyan-300">{start+i+1}</span><span className="truncate">{photo.caption || "Core-bilde #"+photo.id}</span>
+          </div>
+        </button>)}
+    </div>
+    {current && active!==null && <dialog aria-label="Bildevisning" ref={el=>{if(el&&!el.open)el.showModal()}}
+      onClose={()=>setActive(null)} className="fixed inset-0 m-auto w-[94vw] max-w-5xl rounded-2xl bg-slate-950 p-4 text-white backdrop:bg-black/80">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <span>Bilde {active+1} av {photos.length}</span>
+        <a className="text-sm text-cyan-300" target="_blank" rel="noopener noreferrer" href={url(current.id)}>Åpne original ↗</a>
+        <button type="button" className={action} onClick={()=>setActive(null)}>Lukk</button>
+      </div>
+      <img key={current.id} src={url(current.id)} className="mx-auto max-h-[65vh] max-w-full object-contain" alt="Kunne ikke laste originalbildet"/>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <button className={action} type="button" disabled={active===0} onClick={()=>move(active-1)}>Forrige bilde</button>
+        <span className="max-h-24 overflow-auto break-words text-sm">{current.caption || "Core-bilde #"+current.id}</span>
+        <button className={action} type="button" disabled={active===photos.length-1} onClick={()=>move(active+1)}>Neste bilde</button>
+      </div>
+    </dialog>}
+  </div>;
+}
+
 export default function InquiryDetail({
   inquiry,
   coreCaseStatus = { state: "unavailable" },
@@ -580,6 +639,43 @@ export default function InquiryDetail({
   const [showScheduleEditor, setShowScheduleEditor] = useState(false);
   const [importRevision,bumpImport]=useState(0);
   const [selectedChecklistTemplate, setSelectedChecklistTemplate] = useState("");
+  const [listView,setListView] = useState("points");
+  const [coreLoading,setCoreLoading] = useState(true);
+  const [pointQuery,setPointQuery] = useState("");
+  useEffect(()=>{setListView("points");setPointQuery("");setSelectedChecklistTemplate("")},[inquiryId]);
+  const hasLeakFlow = [inquiry.inquiry_type, inquiry.recommended_service].some(value => String(value || "").toLowerCase() === "lekkasjesok");
+  const otherDocs=photos.filter(photo=>!photo.checklist_item_id || !checklists.some(item=>item.item_id===photo.checklist_item_id));
+  const shownPoints=checklists
+  .filter((item) => {
+
+    if (!selectedChecklistTemplate) return true;
+
+    const key = item.item_id.toLowerCase();
+
+
+    if (selectedChecklistTemplate === "tlv_flatt")
+
+      return key.startsWith("flatt-");
+
+
+    if (selectedChecklistTemplate === "tlv_skratak")
+
+      return key.startsWith("skra") ||
+
+        key.startsWith("skrå");
+
+
+    if (selectedChecklistTemplate === "tlv_balkong")
+
+      return key.startsWith("balk") ||
+
+        key.startsWith("terrasse");
+
+
+    return true;
+
+  }).filter(item=>[item.item_id,item.item_title,item.comment].join(" ").toLowerCase().includes(pointQuery.trim().toLowerCase()));
+
   const checklistTemplateOptions = [
     { key: "tlv_flatt", label: "Flatt tak", details: "Takbelegg, sluk, oppkanter og gjennomføringer" },
     { key: "tlv_skratak", label: "Skråtak", details: "Taktekking, undertak, beslag og gjennomføringer" },
@@ -2313,6 +2409,7 @@ export default function InquiryDetail({
   useEffect(() => {
     if (!Number.isInteger(inquiryId) || inquiryId < 1) return;
     let active = true;
+    setCoreLoading(true);
     setCoreCasePhotos([]);
     setCoreCasePhotosError("");
     fetch(apiUrl(`/admin_core_case_photos.php?inquiry_id=${encodeURIComponent(String(inquiryId))}`), {
@@ -2327,7 +2424,8 @@ export default function InquiryDetail({
         return data.photos;
       })
       .then(items => { if (active) setCoreCasePhotos(items); })
-      .catch(err => { if (active) setCoreCasePhotosError(err instanceof Error ? err.message : "Core-bilder kunne ikke lastes."); });
+      .catch(err => { if (active) setCoreCasePhotosError(err instanceof Error ? err.message : "Core-bilder kunne ikke lastes."); })
+      .finally(()=>{if(active)setCoreLoading(false)});
     return () => { active = false; };
   }, [inquiryId]);
 
@@ -3845,11 +3943,11 @@ export default function InquiryDetail({
 
               <div className="mt-4 space-y-3 border-t border-white/10 pt-3">
                 <p className="text-[10px] font-black uppercase tracking-wide text-cyan-300">Sakens steg</p>
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,42%)] items-start gap-2 border-b border-white/[0.06] pb-3"><div className="flex min-w-0 items-start gap-2"><CheckCircle2 className={`mt-0.5 h-5 w-5 shrink-0 ${actualLeakDate || isReportPublished ? "text-emerald-300" : "text-amber-300"}`} /><div className="min-w-0"><p className="text-sm font-bold text-white">{orderedService} {actualLeakDate ? "utført" : isReportPublished ? "gjennomført" : "bestilt"}</p><p className="mt-1 text-[11px] text-slate-400">{actualLeakDate ? `Utført ${formatDate(actualLeakDate)}` : leakStatusError ? "Utførelsesstatus kunne ikke hentes" : hasRecordedSchedule ? displayedSchedule : "Tidspunkt ikke registrert"}</p></div></div><div className="flex min-w-0 flex-col items-end gap-1.5 pt-0.5 text-right"><button type="button" onClick={() => setAdminCaseTab("checklists")} className="max-w-full break-words text-right text-xs font-semibold leading-snug text-cyan-300 hover:underline">Åpne sjekkliste →</button><button type="button" onClick={() => setAdminCaseTab("field")} className="max-w-full break-words text-right text-xs font-semibold leading-snug text-cyan-300 hover:underline">Feltdokumentasjon →</button></div></div>
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,42%)] items-start gap-2 border-b border-white/[0.06] pb-3"><div className="flex min-w-0 items-start gap-2"><CheckCircle2 className={`mt-0.5 h-5 w-5 shrink-0 ${actualLeakDate || isReportPublished ? "text-emerald-300" : "text-amber-300"}`} /><div className="min-w-0"><p className="text-sm font-bold text-white">{orderedService} {actualLeakDate ? "utført" : isReportPublished ? "gjennomført" : "bestilt"}</p><p className="mt-1 text-[11px] text-slate-400">{actualLeakDate ? `Utført ${formatDate(actualLeakDate)}` : leakStatusError ? "Utførelsesstatus kunne ikke hentes" : hasRecordedSchedule ? displayedSchedule : "Tidspunkt ikke registrert"}</p></div></div><div className="flex min-w-0 flex-col items-end gap-1.5 pt-0.5 text-right"><button type="button" onClick={() => {setListView("points");setAdminCaseTab("checklists")}} className="max-w-full break-words text-right text-xs font-semibold leading-snug text-cyan-300 hover:underline">Åpne sjekkliste →</button><button type="button" onClick={() => setAdminCaseTab("field")} className="max-w-full break-words text-right text-xs font-semibold leading-snug text-cyan-300 hover:underline">Feltdokumentasjon →</button></div></div>
               {[inquiry.inquiry_type, inquiry.recommended_service].some(value => String(value || "").toLowerCase() === "lekkasjesok") && !isReportPublished && (
-                <button type="button" onClick={() => setAdminCaseTab("checklists")}
+                <button type="button" onClick={() => {setListView("team");setAdminCaseTab("checklists")}}
                   className="mt-3 w-full rounded-xl border border-emerald-500/35 bg-emerald-500/[0.06] px-4 py-3 text-left text-xs font-bold text-emerald-200 hover:bg-emerald-500/15">
-                  {actualLeakDate ? "Lekkasjesøk utført – åpne sjekkliste" : "Registrer utført lekkasjesøk / etterspør sjekkliste"}
+                  {actualLeakDate ? "Lekkasjesøk utført – følg opp i Employee" : "Registrer utført lekkasjesøk / etterspør sjekkliste"}
                 </button>
               )}
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,42%)] items-start gap-2 border-b border-white/[0.06] pb-3"><div className="flex min-w-0 items-start gap-2"><FileCheck2 className={`mt-0.5 h-5 w-5 shrink-0 ${isReportPublished ? "text-emerald-300" : "text-amber-300"}`} /><div className="min-w-0"><p className="text-sm font-bold text-white">{isReportPublished ? "Rapport 1 publisert" : report ? `Rapport 1 – ${reportStatusLabel(report.status)}` : "Rapport 1 avventer"}</p><p className="mt-1 text-[11px] text-slate-400">{isReportPublished ? "Kvalitetssikret og publisert" : "Rapportstatus og behandling"}</p></div></div><div className="flex min-w-0 flex-col items-end gap-1.5 pt-0.5 text-right"><button type="button" onClick={() => openSpecificReport("rapport1")} className="max-w-full break-words text-right text-xs font-semibold leading-snug text-cyan-300 hover:underline">{report?.status === "publisert" && report.pdf_url ? "Åpne PDF →" : report ? "Åpne rapport →" : "Åpne rapportarbeid →"}</button></div></div>
@@ -5510,67 +5608,46 @@ export default function InquiryDetail({
         {!isDigitalBefaring && (
           <>
         <section id="checklist-administration"
-          className={`${adminCaseTab === "checklists" ? "" : "hidden"} scroll-mt-6 rounded-2xl border border-slate-800 bg-[#1b0b12] p-5 space-y-5`}>
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+          className={`${adminCaseTab === "checklists" ? "" : "hidden"} scroll-mt-6 overflow-hidden rounded-2xl border border-slate-800 bg-[#0c1019] text-white`}>
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-[#111927] p-5">
             <div>
-              <h3 className="text-base font-black text-white">Sjekkliste for oppdraget</h3>
-              <p className="mt-1 text-xs text-slate-400">Velg en mal nedenfor for å filtrere registrerte punkter.</p>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-cyan-300">Oppdrag #{inquiryId} · {inquiry.roof_type || inquiry.roofType || "Ukjent taktype"}</p>
+              <h3 className="mt-1 text-2xl font-black">Sjekkliste</h3>
+              <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-300">
+                {actualLeakDate && <span className="text-emerald-300">✓ Lekkasjesøk utført {formatDate(actualLeakDate)}</span>}
+                {currentProjectManager?.name && <span>Prosjektansvarlig · {currentProjectManager.name}</span>}
+              </div>
             </div>
-            <div className="text-xs text-slate-400">Registrert taktype: <strong className="text-white">{inquiry.roof_type || inquiry.roofType || "Ukjent"}</strong></div>
-          </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {hasLeakFlow && <button type="button" className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-300"
+                onClick={()=>setListView("team")}>{actualLeakDate?"Følg opp i Employee":"Registrer utførelse"}</button>}
           {!isDigitalBefaring && report?.status!=="godkjent" && report?.status!=="publisert" &&
             <PdfChecklistImport key={inquiryId} inquiry={inquiryId} roof={inquiry.roof_type||inquiry.roofType||""}
               disabled={loadingFieldStatus||!!fieldError} refresh={async()=>{
-                setSelectedChecklistTemplate("");bumpImport(v=>v+1);await fetchFieldStatus();
+                setListView("points");setPointQuery("");setSelectedChecklistTemplate("");bumpImport(v=>v+1);await fetchFieldStatus();
               }}/> }
-          {[inquiry.inquiry_type, inquiry.recommended_service].some(value => String(value || "").toLowerCase() === "lekkasjesok") && (
-            <AdminLeakSearchCompletion inquiryId={inquiryId} onCompletion={setActualLeakDate}/>
-          )}
-          <div className="grid gap-3 md:grid-cols-3">
-            {checklistTemplateOptions.map((item) => (
-              <button key={item.key} type="button"
-                onClick={() => setSelectedChecklistTemplate(item.key)}
-                aria-pressed={selectedChecklistTemplate === item.key}
-                className={`rounded-xl border p-4 text-left transition ${selectedChecklistTemplate === item.key
-                  ? "border-amber-400/70 bg-amber-400/10"
-                  : "border-slate-700 bg-slate-950/50 hover:border-slate-500"}`}>
-                <div className="flex items-center gap-2 text-sm font-black text-white">
-                  <ClipboardCheck className="h-4 w-4 text-amber-300" />{item.label}
-                </div>
-                <p className="mt-2 text-[11px] leading-5 text-slate-400">{item.details}</p>
-              </button>
-            ))}
+            </div>
           </div>
-          {selectedChecklistTemplate && (
-            <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4">
-              <p className="text-xs font-bold text-white">Viser registreringer for: {checklistTemplateOptions.find(x => x.key === selectedChecklistTemplate)?.label}</p>
-              <p className="mt-2 text-xs text-slate-400">Filteret påvirker bare visningen her.</p>
-            </div>
-          )}
-          <div className="space-y-4 border-t border-slate-800 pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-black text-white">
-                  Registrerte kontrollpunkter
-                </h4>
-                <p className="mt-1 text-xs text-slate-400">
-                  Lagrede kontrollpunkter og dokumentasjon fra oppdraget.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-white">
-                  {checklists.length} registrerte punkter
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedChecklistTemplate("")}
-                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:text-white"
-                >
-                  Vis alle
-                </button>
-              </div>
-            </div>
-
+          <div className="flex flex-wrap gap-x-5 border-b border-slate-700 px-5">
+            {[
+              {key:"points",label:"Kontrollpunkter",count:checklists.length},
+              ...(hasLeakFlow?[{key:"team",label:"Utførelse og Employee"}]:[]),
+              {key:"core",label:"Core-bilder",count:coreCasePhotos.length},
+              {key:"other",label:"Andre vedlegg",count:otherDocs.length}
+            ].map(tab=><button type="button" key={tab.key} aria-pressed={listView===tab.key} onClick={()=>setListView(tab.key)}
+              className={"flex items-center gap-2 border-b-2 py-3 text-sm font-semibold "+(listView===tab.key?"border-cyan-300 text-cyan-200":"border-transparent text-slate-400 hover:text-white")}>
+              {tab.label}{tab.count!==undefined && <span className="rounded-md bg-slate-800 px-2 py-0.5 text-xs">{tab.count}</span>}
+            </button>)}
+          </div>
+          {hasLeakFlow && <div hidden={listView!=="team"} className="p-4">
+            <AdminLeakSearchCompletion inquiryId={inquiryId} onCompletion={setActualLeakDate}/>
+          </div>}
+          {adminCaseTab==="checklists" && listView==="core" && <div className="p-4">
+            {coreCasePhotosError ? <p role="alert" className="text-amber-300">{coreCasePhotosError}</p> :
+              coreCasePhotos.length ? <CoreGallery key={inquiryId} photos={coreCasePhotos} url={corePhotoUrl}/> :
+              <p className="text-sm text-slate-300">{coreLoading?"Henter bilder …":"Ingen bilder fra Perun Core."}</p>}
+          </div>}
+          {adminCaseTab==="checklists" && (listView==="points"||listView==="other") && <div className="space-y-4 p-4 md:p-5">
             {loadingFieldStatus ? (
               <p className="text-sm text-slate-400">
                 Henter registreringer...
@@ -5581,32 +5658,20 @@ export default function InquiryDetail({
               </p>
             ) : (
               <>
-                {checklists.length > 0 && (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                    Påbegynt – registreringer finnes. Dette betyr ikke
-                    at sjekklisten er ferdigstilt.
+              {listView==="points" ? <>
+                {!!checklists.length && <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-2">
+                    {[{key:"",label:"Alle",details:"Alle kontrollpunkter"},...checklistTemplateOptions].map(item=>
+                      <button key={item.key} type="button" title={item.details} aria-pressed={selectedChecklistTemplate===item.key}
+                        className={"rounded-lg border px-3 py-2 text-xs font-semibold "+(selectedChecklistTemplate===item.key?"border-cyan-500/60 bg-cyan-500/10 text-cyan-200":"border-slate-700 text-slate-300")}
+                        onClick={()=>setSelectedChecklistTemplate(item.key)}>{item.label}</button>)}
                   </div>
-                )}
-
+                  <input aria-label="Søk i kontrollpunkter" value={pointQuery} onChange={e=>setPointQuery(e.target.value)}
+                    placeholder="Søk i punkter og notater" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm sm:w-60"/>
+                </div>}
+                {checklists.length>0 && <p className="text-xs text-slate-400">{shownPoints.length} av {checklists.length} kontrollpunkter · Registrerte punkter betyr ikke at sjekklisten er ferdigstilt.</p>}
                 <div className="space-y-3">
-                  {checklists
-                    .filter((item) => {
-                      if (!selectedChecklistTemplate) return true;
-                      const key = item.item_id.toLowerCase();
-
-                      if (selectedChecklistTemplate === "tlv_flatt")
-                        return key.startsWith("flatt-");
-
-                      if (selectedChecklistTemplate === "tlv_skratak")
-                        return key.startsWith("skra") ||
-                          key.startsWith("skrå");
-
-                      if (selectedChecklistTemplate === "tlv_balkong")
-                        return key.startsWith("balk") ||
-                          key.startsWith("terrasse");
-
-                      return true;
-                    })
+                  {shownPoints
                     .map((item) => (
                       <div
                         key={item.id}
@@ -5698,43 +5763,28 @@ export default function InquiryDetail({
                         )}
                       </div>
                     ))}
-
-                  {checklists.length === 0 && (
-                    <p className="rounded-xl border border-slate-800 p-4 text-sm text-slate-400">
-                      Ingen kontrollpunkter er lagret på denne saken ennå.
+                  {!checklists.length ? <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 px-4 py-10 text-center">
+                    <ClipboardCheck className="mx-auto mb-3 h-7 w-7 text-cyan-300"/>
+                    <h4 className="font-bold">Ingen registrerte kontrollpunkter ennå</h4>
+                    <p className="mx-auto mt-2 max-w-lg text-sm text-slate-400">
+                      {report?.status==="godkjent"||report?.status==="publisert"?"Rapporten er låst for PDF-import.":hasLeakFlow?"Importer en PDF eller følg opp sjekklisten i Employee.":"Importer en PDF for å fordele bilder og kommentarer på kontrollpunkter."}
                     </p>
-                  )}
+                    {!!coreCasePhotos.length && <button type="button" className="mt-4 text-sm font-semibold text-cyan-300" onClick={()=>setListView("core")}>Se {coreCasePhotos.length} bilder fra Perun Core →</button>}
+                  </div> : !shownPoints.length && <p className="text-sm text-slate-300">Ingen punkter passer til søket og filteret.</p>}
                 </div>
-
-                {(coreCasePhotos.length > 0 || coreCasePhotosError) && (
-                  <div className="space-y-3 border-t border-slate-800 pt-4">
-                    <h4 className="text-sm font-bold text-white">Importerte bilder fra Perun Core ({coreCasePhotos.length})</h4>
-                    <p className="text-xs text-slate-400">Administratorvisning · bildene er ikke automatisk synlige for kunden. Opprinnelig opptaksdato er ikke bekreftet.</p>
-                    {coreCasePhotosError && <p role="alert" className="text-xs text-amber-300">{coreCasePhotosError}</p>}
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      {coreCasePhotos.map(photo => (
-                        <a key={photo.id} href={corePhotoUrl(photo.id)} target="_blank" rel="noopener noreferrer"
-                          className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900">
-                          <img src={corePhotoUrl(photo.id)} alt={photo.caption || "Core-bilde"}
-                            loading="lazy" className="h-44 w-full object-cover"/>
-                          <p className="break-words p-3 text-xs text-slate-200">{photo.caption || `Core-bilde #${photo.id}`}</p>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {photos.length > 0 && (
+              </> : <>
+                {!otherDocs.length && <p className="text-sm text-slate-300">Ingen vedlegg uten kontrollpunkt.</p>}
+                {otherDocs.length > 0 && (
                   <div className="space-y-3 border-t border-slate-800 pt-4">
                     <h4 className="text-sm font-bold text-white">
-                      Prosjektdokumentasjon ({photos.length})
+                      Prosjektdokumentasjon ({otherDocs.length})
                     </h4>
                     <p className="text-xs text-slate-400">
                       Dokumentasjon som ikke er knyttet til et registrert kontrollpunkt.
                     </p>
 
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      {photos.filter((photo) => !photo.checklist_item_id || !checklists.some((item) => item.item_id === photo.checklist_item_id)).map((photo) => (
+                      {otherDocs.map((photo) => (
                         <div
                           key={photo.id}
                           className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900"
@@ -5773,14 +5823,12 @@ export default function InquiryDetail({
                     </div>
                   </div>
                 )}
+              </>}
               </>
             )}
-          </div>
-
-          <p className="text-[11px] text-slate-500">
-            Skrivebeskyttet visning. Eksisterende registreringer endres ikke.
-          </p>
+          </div>}
         </section>
+
         <section id="field-status" className={`${adminCaseTab === "field" ? "" : "hidden"} scroll-mt-6 bg-[#1b0b12] border border-slate-800 rounded-2xl p-6 space-y-5`}>
           {adminCaseTab === "field" && <EmployeeFieldNotes key={inquiry.id} id={Number(inquiry.id)}/>}
 
